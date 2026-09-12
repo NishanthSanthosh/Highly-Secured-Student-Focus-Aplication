@@ -8,6 +8,7 @@ import BudgetManager from "./pages/BudgetManager";
 import JobTracker from "./pages/JobTracker";
 import HabitTracker from "./pages/HabitTracker";
 import Coder from "./pages/Coder";
+import keycloak from "./auth/keycloak";
 function App() {
   return (
     <BrowserRouter>

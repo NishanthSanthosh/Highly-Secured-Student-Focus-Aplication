@@ -9,7 +9,7 @@ import {
 } from "react-icons/fi";
 import { Link } from "react-router-dom";
 import { FiLogOut } from "react-icons/fi";
-
+import keycloak from "@/auth/keycloak";
 const navItems = [
   { name: "Dashboard", path: "/", icon: FiHome },
   { name: "Task Manager", path: "/taskmanager", icon: FiCheckSquare },
@@ -77,6 +77,11 @@ export default function SideNav() {
           _hover={{
             background: "orange.600",
           }}
+          onClick={() =>
+            keycloak.logout({
+              redirectUri: "http://localhost:5173/",
+            })
+          }
         >
           <FiLogOut size={20} />
           <Box marginLeft="0.75rem">Logout</Box>
