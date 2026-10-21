@@ -1,0 +1,208 @@
+html,
+body {
+  margin: 0 !important;
+  padding: 0 !important;
+
+  background: #f8f9fa !important;
+}
+
+.pf-v5-c-login {
+  min-height: 100vh !important;
+  height: 100vh !important;
+
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+.pf-v5-c-login__container {
+  position: relative !important;
+
+  min-height: 100vh !important;
+  height: 100vh !important;
+
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+
+  width: 100% !important;
+  max-width: none !important;
+
+  padding: 0 8% 0 0 !important;
+  margin: 0 !important;
+
+  box-sizing: border-box !important;
+}
+
+.pf-v5-c-login__container::before {
+  content: "" !important;
+
+  position: absolute !important;
+
+  left: 0 !important;
+  top: 0 !important;
+
+  width: 50vw !important;
+  height: 100vh !important;
+
+  margin: 0 !important;
+  padding: 0 !important;
+
+  background-image: url("../css/img/student-image.png") !important;
+
+  background-size: cover !important;
+  background-position: center !important;
+  background-repeat: no-repeat !important;
+
+  pointer-events: none !important;
+}
+
+.pf-v5-c-login__header {
+  display: none !important;
+}
+
+.pf-v5-c-login__main {
+  position: relative !important;
+
+  z-index: 2 !important;
+
+  align-self: center !important;
+
+  width: 520px !important;
+  max-width: calc(100vw - 40px) !important;
+
+  margin: 0 !important;
+
+  box-sizing: border-box !important;
+
+  background: #ffffff !important;
+
+  border-radius: 16px !important;
+
+  box-shadow:
+    0 10px 30px rgba(0, 0, 0, 0.06),
+    0 2px 8px rgba(0, 0, 0, 0.04) !important;
+}
+
+#kc-page-title {
+  font-size: 26px !important;
+
+  font-weight: 650 !important;
+
+  color: #111827 !important;
+}
+
+.pf-v5-c-form__label-text {
+  color: #374151 !important;
+
+  font-weight: 500 !important;
+}
+
+.pf-v5-c-form-control {
+  border-radius: 8px !important;
+}
+
+button#kc-login {
+  background: #822b09 !important;
+
+  border-color: #822b09 !important;
+
+  border-radius: 8px !important;
+
+  min-height: 48px !important;
+
+  font-weight: 600 !important;
+}
+
+button#kc-login:hover {
+  background: #6f2408 !important;
+
+  border-color: #6f2408 !important;
+}
+
+#authenticateWebAuthnButton {
+  border-radius: 8px !important;
+}
+
+.pf-v5-c-login__main a {
+  color: #822b09 !important;
+}
+
+.pf-v5-c-login__main-footer {
+  margin-top: 20px !important;
+}
+
+@media (max-width: 800px) {
+  .pf-v5-c-login {
+    height: auto !important;
+    min-height: 100vh !important;
+  }
+
+  .pf-v5-c-login__container {
+    height: auto !important;
+    min-height: 100vh !important;
+
+    justify-content: center !important;
+
+    padding: 20px !important;
+  }
+
+  .pf-v5-c-login__container::before {
+    display: none !important;
+  }
+
+  .pf-v5-c-login__main {
+    align-self: center !important;
+
+    width: calc(100vw - 32px) !important;
+
+    max-width: calc(100vw - 32px) !important;
+  }
+}
+#kc-form-buttons {
+  width: 100% !important;
+  background: #822b09 !important;
+  border: 1px solid #822b09 !important;
+  border-radius: 8px !important;
+  min-height: 48px !important;
+  color: #ffffff !important;
+  font-weight: 600 !important;
+}
+
+#kc-form-buttons:hover {
+  background: #6f2408 !important;
+  border-color: #6f2408 !important;
+}
+#kc-form-buttons input[type="submit"] {
+  width: 100% !important;
+  background: #822b09 !important;
+  border: 1px solid #822b09 !important;
+  border-radius: 8px !important;
+  min-height: 48px !important;
+  color: #ffffff !important;
+  font-weight: 600 !important;
+}
+
+#kc-form-buttons input[type="submit"]:hover {
+  background: #6f2408 !important;
+  border-color: #6f2408 !important;
+}
+.pf-v5-c-form-control {
+  border: 1px solid #e5e7eb !important;
+  border-radius: 0 !important;
+}
+.pf-v5-c-form-control:focus {
+  border: none !important;
+  box-shadow: none !important;
+}
+.pf-v5-c-form-control:focus::after {
+  border-block-end: none !important;
+  border: none !important;
+}
+.pf-v5-c-login__main-footer {
+  margin-top: 0 !important;
+}
+.pf-v5-c-form-control::after {
+  display: none !important;
+  border: none !important;
+  border-block-end: none !important;
+}
