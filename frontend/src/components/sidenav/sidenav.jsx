@@ -1,4 +1,4 @@
-import { Box, Button, Flex, Separator } from "@chakra-ui/react";
+import { Box, Button, Flex } from "@chakra-ui/react";
 import {
   FiHome,
   FiCheckSquare,
@@ -9,17 +9,16 @@ import {
   FiLogOut,
 } from "react-icons/fi";
 import { Link, useLocation } from "react-router-dom";
-import keycloak from "@/auth/keycloak";
-
-const brand = "#822b09";
+import { signOutOfCognito } from "@/auth/cognito";
+import { theme } from "@/theme";
 
 const navItems = [
-  { name: "Dashboard", path: "/", icon: FiHome },
-  { name: "Task Manager", path: "/taskmanager", icon: FiCheckSquare },
-  { name: "Budget Manager", path: "/budgetmanager", icon: FiDollarSign },
-  { name: "Job Tracker", path: "/jobtracker", icon: FiBriefcase },
-  { name: "Coding Editor", path: "/coder", icon: FiCode },
-  { name: "Habit Tracker", path: "/habittracker", icon: FiActivity },
+  { name: "Home", path: "/", icon: FiHome },
+  { name: "Tasks", path: "/taskmanager", icon: FiCheckSquare },
+  { name: "Budget", path: "/budgetmanager", icon: FiDollarSign },
+  { name: "Jobs", path: "/jobtracker", icon: FiBriefcase },
+  { name: "Editor", path: "/coder", icon: FiCode },
+  { name: "Habits", path: "/habittracker", icon: FiActivity },
 ];
 
 export default function SideNav() {
@@ -27,11 +26,11 @@ export default function SideNav() {
 
   return (
     <Box
-      width={{ base: "72px", md: "220px" }}
+      width={{ base: "76px", md: "248px" }}
       height="100vh"
-      background="#fffaf7"
-      borderRight="1px solid #efe4dc"
-      padding="1rem 0.6rem"
+      background={theme.panel}
+      borderRight={"1px solid " + theme.line}
+      padding="1.1rem 0.75rem"
       display="flex"
       flexDirection="column"
       position="sticky"
@@ -39,32 +38,44 @@ export default function SideNav() {
     >
       <Flex
         align="center"
+        gap="0.75rem"
+        padding="0.35rem 0.45rem 1rem"
         justify={{ base: "center", md: "flex-start" }}
-        padding="0.4rem"
-        marginBottom="0.5rem"
       >
-        <Box
-          fontWeight="bold"
-          fontSize={{ base: "sm", md: "md" }}
-          textAlign={{ base: "center", md: "left" }}
+        <Flex
+          width="36px"
+          height="36px"
+          borderRadius="10px"
+          background={theme.brand}
+          color="white"
+          align="center"
+          justify="center"
+          fontWeight="700"
+          fontSize="13px"
+          flexShrink="0"
         >
-          Student Focus
+          SF
+        </Flex>
+        <Box display={{ base: "none", md: "block" }}>
+          <Box fontWeight="700" fontSize="15px" color={theme.text}>
+            Student Focus
+          </Box>
+          <Box fontSize="12px" color={theme.muted}>
+            Workspace
+          </Box>
         </Box>
       </Flex>
 
-      <Separator borderColor="#efe4dc" marginBottom="0.75rem" />
-
-      <Flex direction="column" gap="0.3rem">
+      <Flex direction="column" gap="0.2rem">
         {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = location.pathname === item.path;
-          let linkColor = "gray.800";
+          let linkColor = theme.text;
           let linkBackground = "transparent";
-          let hoverBackground = "#f6efe9";
+          let hoverBackground = theme.brandSoft;
           if (isActive === true) {
-            linkColor = "white";
-            linkBackground = brand;
-            hoverBackground = "#6f2408";
+            linkColor = theme.brand;
+            linkBackground = theme.brandSoft;
           }
 
           return (
@@ -78,43 +89,43 @@ export default function SideNav() {
                 justify={{ base: "center", md: "flex-start" }}
                 gap="0.7rem"
                 title={item.name}
-                padding="0.7rem"
-                borderRadius="8px"
+                padding="0.65rem 0.75rem"
+                borderRadius="10px"
                 color={linkColor}
                 background={linkBackground}
+                fontWeight={isActive === true ? "600" : "500"}
+                fontSize="14px"
                 _hover={{
                   background: hoverBackground,
                 }}
               >
-                <Icon size={20} />
-                <Box display={{ base: "none", md: "block" }} fontSize="sm">
-                  {item.name}
-                </Box>
+                <Icon size={18} />
+                <Box display={{ base: "none", md: "block" }}>{item.name}</Box>
               </Flex>
             </Link>
           );
         })}
       </Flex>
 
-      <Box marginTop="auto">
-        <Separator borderColor="#efe4dc" marginBottom="0.75rem" />
+      <Box marginTop="auto" paddingTop="0.75rem">
         <Button
           width="100%"
           variant="ghost"
-          color={brand}
+          color={theme.muted}
           justifyContent={{ base: "center", md: "flex-start" }}
-          padding="0.7rem"
-          onClick={() =>
-            keycloak.logout({ redirectUri: "http://localhost:5173/" })
-          }
+          padding="0.65rem 0.75rem"
+          borderRadius="10px"
+          type="button"
+          onClick={signOutOfCognito}
+          _hover={{ background: theme.brandSoft, color: theme.brand }}
         >
-          <FiLogOut size={20} />
+          <FiLogOut size={18} />
           <Box
             display={{ base: "none", md: "block" }}
             marginLeft="0.7rem"
-            fontSize="sm"
+            fontSize="14px"
           >
-            Logout
+            Sign out
           </Box>
         </Button>
       </Box>

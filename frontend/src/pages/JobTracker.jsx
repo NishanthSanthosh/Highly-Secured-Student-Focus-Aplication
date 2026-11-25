@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+﻿import { useEffect, useRef, useState } from "react";
 import {
   Box,
   Button,
@@ -9,11 +9,20 @@ import {
   Table,
   createListCollection,
 } from "@chakra-ui/react";
-import keycloak from "@/auth/keycloak";
+import { useAuth } from "react-oidc-context";
+import { usernameFromUser } from "@/auth/cognito";
+import { apiRequest, errorMessage } from "@/api/client";
+import {
+  hasPendingWrites,
+  peekCache,
+  putCache,
+  writeFinished,
+  writeStarted,
+} from "@/api/cache";
 
-const brand = "#822b09";
-const brandSoft = "#f6efe9";
-const brandLine = "#efe4dc";
+const brand = "#c2410c";
+const brandSoft = "#ffedd5";
+const brandLine = "#fed7aa";
 const pageBg = "#f7f3f0";
 
 const jobStatuses = [
@@ -55,14 +64,8 @@ function storageKey(username) {
   return `student-focus-jobs:${owner}`;
 }
 
-function currentUsername() {
-  if (keycloak.tokenParsed === undefined) {
-    return "";
-  }
-  if (keycloak.tokenParsed === null) {
-    return "";
-  }
-  return textOrBlank(keycloak.tokenParsed.preferred_username);
+function currentUsername(user) {
+  return usernameFromUser(user);
 }
 
 function jobFromStorage(job) {
@@ -81,7 +84,8 @@ function jobFromStorage(job) {
   };
 }
 
-function loadJobs(username) {
+// Jobs saved in the browser before the backend existed.
+function loadLegacyJobs(username) {
   const raw = localStorage.getItem(storageKey(username));
   if (raw === null) {
     return [];
@@ -104,8 +108,78 @@ function loadJobs(username) {
   }
 }
 
-function saveJobs(username, list) {
-  localStorage.setItem(storageKey(username), JSON.stringify(list));
+function clearLegacyJobs(username) {
+  localStorage.removeItem(storageKey(username));
+}
+
+function jobFromApi(job) {
+  return jobFromStorage({ ...job, id: job.jobId });
+}
+
+function jobBody(job) {
+  return {
+    company: job.company,
+    role: job.role,
+    link: job.link,
+    status: job.status,
+  };
+}
+
+async function apiGetJobs() {
+  const data = await apiRequest("/jobs", {}, "Could not load jobs");
+  if (Array.isArray(data) === false) {
+    return [];
+  }
+  return data.map(jobFromApi).sort((a, b) => jobNumber(b) - jobNumber(a));
+}
+
+function apiCreateJob(job) {
+  return apiRequest(
+    "/jobs",
+    {
+      method: "POST",
+      body: JSON.stringify({ jobId: job.id, ...jobBody(job) }),
+    },
+    "Could not save job",
+  );
+}
+
+function apiUpdateJob(job) {
+  return apiRequest(
+    `/jobs/${encodeURIComponent(job.id)}`,
+    { method: "PATCH", body: JSON.stringify(jobBody(job)) },
+    "Could not save job",
+  );
+}
+
+function apiDeleteJob(id) {
+  return apiRequest(
+    `/jobs/${encodeURIComponent(id)}`,
+    { method: "DELETE" },
+    "Could not delete job",
+  );
+}
+
+function isBlankJob(job) {
+  return job.company.trim() === "" && job.role.trim() === "";
+}
+
+function sameJob(a, b) {
+  return (
+    a.company === b.company &&
+    a.role === b.role &&
+    a.link === b.link &&
+    a.status === b.status
+  );
+}
+
+// Newest first: ids look like "job-12" and new jobs are added to the top.
+function jobNumber(job) {
+  const match = String(job.id).match(/(\d+)$/);
+  if (match === null) {
+    return 0;
+  }
+  return Number(match[1]);
 }
 
 function nextJobId(list) {
@@ -175,32 +249,176 @@ function linkHref(value) {
 }
 
 export default function JobTracker() {
-  const username = currentUsername();
-  const [jobs, setJobs] = useState(() => loadJobs(username));
+  const auth = useAuth();
+  const username = currentUsername(auth.user);
+  const cacheKey = `jobs:${username}`;
+  // Jobs seen on an earlier visit show straight away while fresh ones load.
+  const cached = peekCache(cacheKey);
+  const [jobs, setJobs] = useState(() => (cached === undefined ? [] : cached.jobs));
+  const [loading, setLoading] = useState(cached === undefined);
+  const [errorText, setErrorText] = useState("");
   const [editingId, setEditingId] = useState("");
   const [editingField, setEditingField] = useState("");
   const [editValue, setEditValue] = useState("");
   const editDraftRef = useRef({ id: "", field: "", value: "" });
   const keepBlankRowRef = useRef(false);
+  // Always the latest list, so saves never work from a stale copy.
+  const jobsRef = useRef(cached === undefined ? [] : cached.jobs);
+  // What the server is known to have, by job id.
+  const syncedRef = useRef(new Map(cached === undefined ? [] : cached.synced));
+  // True when the page started from the cache rather than an empty list.
+  const startedFromCacheRef = useRef(cached !== undefined);
+  // True once the list on screen reflects the server (fetched or cached).
+  const haveServerDataRef = useRef(cached !== undefined);
+  // True once the student has changed anything on this visit.
+  const touchedRef = useRef(false);
+  const saveChainRef = useRef(Promise.resolve());
+  const legacyPendingRef = useRef(false);
+
+  // Keeps the cached copy in step with the list and with what the server has.
+  function remember() {
+    if (haveServerDataRef.current) {
+      putCache(cacheKey, {
+        jobs: jobsRef.current,
+        synced: [...syncedRef.current],
+      });
+    }
+  }
+
+  function applyJobs(nextList, fromServer = false) {
+    if (fromServer === false) {
+      touchedRef.current = true;
+    }
+    jobsRef.current = nextList;
+    setJobs(nextList);
+    remember();
+  }
+
+  // Brings the server in line with the list on screen: creates new jobs,
+  // saves changed ones and deletes removed ones. Rows with no company and no
+  // role yet are only on screen until the student fills one in. If a request
+  // fails the job stays unsaved and is retried on the next change.
+  function syncJobs() {
+    writeStarted();
+    saveChainRef.current = saveChainRef.current
+      .then(async () => {
+        const synced = syncedRef.current;
+        const current = jobsRef.current;
+
+        for (const job of current) {
+          const known = synced.get(job.id);
+          if (known === undefined) {
+            if (isBlankJob(job)) {
+              continue;
+            }
+            try {
+              await apiCreateJob(job);
+            } catch (err) {
+              if (err.status !== 409) {
+                throw err;
+              }
+              await apiUpdateJob(job);
+            }
+            synced.set(job.id, job);
+          } else if (sameJob(known, job) === false) {
+            await apiUpdateJob(job);
+            synced.set(job.id, job);
+          }
+        }
+
+        for (const id of [...synced.keys()]) {
+          if (current.some((job) => job.id === id) === false) {
+            try {
+              await apiDeleteJob(id);
+            } catch (err) {
+              // Already gone on the server, which is what we wanted.
+              if (err.status !== 404) {
+                throw err;
+              }
+            }
+            synced.delete(id);
+          }
+        }
+
+        if (legacyPendingRef.current) {
+          legacyPendingRef.current = false;
+          clearLegacyJobs(username);
+        }
+        setErrorText("");
+        remember();
+      })
+      .catch((err) => {
+        setErrorText(errorMessage(err, "Could not save changes"));
+      })
+      .finally(writeFinished);
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      try {
+        const saved = await apiGetJobs();
+        if (cancelled) {
+          return;
+        }
+        if (startedFromCacheRef.current) {
+          // The cached list is already on screen (and its legacy jobs were
+          // handled on the first visit). Swap in the server's list unless
+          // the student has changed something that is not saved yet.
+          if (touchedRef.current === false && hasPendingWrites() === false) {
+            syncedRef.current = new Map(saved.map((job) => [job.id, job]));
+            applyJobs(saved, true);
+          }
+          haveServerDataRef.current = true;
+          setLoading(false);
+          return;
+        }
+
+        for (const job of saved) {
+          syncedRef.current.set(job.id, job);
+        }
+
+        // Jobs that were only stored in this browser move up to the server.
+        const savedIds = new Set(saved.map((job) => job.id));
+        const legacy = loadLegacyJobs(username).filter(
+          (job) => savedIds.has(job.id) === false && isBlankJob(job) === false,
+        );
+        applyJobs([...legacy, ...jobsRef.current, ...saved], true);
+        haveServerDataRef.current = true;
+        remember();
+        setLoading(false);
+        legacyPendingRef.current = true;
+        syncJobs();
+      } catch (err) {
+        if (cancelled === false) {
+          setLoading(false);
+          setErrorText(errorMessage(err, "Could not load jobs"));
+        }
+      }
+    }
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [username]);
 
   function updateJobs(nextList) {
-    setJobs(nextList);
-    saveJobs(username, nextList);
+    applyJobs(nextList);
+    syncJobs();
   }
 
   function updateJob(jobId, fields) {
-    setJobs((current) => {
-      const nextList = [];
-      for (const job of current) {
-        if (job.id === jobId) {
-          nextList.push({ ...job, ...fields });
-        } else {
-          nextList.push(job);
-        }
+    const nextList = [];
+    for (const job of jobsRef.current) {
+      if (job.id === jobId) {
+        nextList.push({ ...job, ...fields });
+      } else {
+        nextList.push(job);
       }
-      saveJobs(username, nextList);
-      return nextList;
-    });
+    }
+    updateJobs(nextList);
   }
 
   function commitEdit(id, field, value) {
@@ -211,32 +429,15 @@ export default function JobTracker() {
   }
 
   function removeIfBlank(id) {
-    setJobs((current) => {
-      let job = null;
-      for (const item of current) {
-        if (item.id === id) {
-          job = item;
-        }
-      }
-      if (job === null) {
-        return current;
-      }
-      if (job.company.trim() !== "") {
-        return current;
-      }
-      if (job.role.trim() !== "") {
-        return current;
-      }
-      const nextList = [];
-      for (const item of current) {
-        if (item.id === id) {
-          continue;
-        }
-        nextList.push(item);
-      }
-      saveJobs(username, nextList);
-      return nextList;
-    });
+    const current = jobsRef.current;
+    const job = current.find((item) => item.id === id);
+    if (job === undefined) {
+      return;
+    }
+    if (isBlankJob(job) === false) {
+      return;
+    }
+    updateJobs(current.filter((item) => item.id !== id));
   }
 
   function closeEdit() {
@@ -324,25 +525,18 @@ export default function JobTracker() {
 
   function addJob() {
     const job = {
-      id: nextJobId(jobs),
+      id: nextJobId(jobsRef.current),
       company: "",
       role: "",
       link: "",
       status: "saved",
     };
-    updateJobs([job, ...jobs]);
+    updateJobs([job, ...jobsRef.current]);
     startEdit(job, "company");
   }
 
   function deleteJob(jobId) {
-    const remaining = [];
-    for (const job of jobs) {
-      if (job.id === jobId) {
-        continue;
-      }
-      remaining.push(job);
-    }
-    updateJobs(remaining);
+    updateJobs(jobsRef.current.filter((job) => job.id !== jobId));
   }
 
   function renderStatusSelect(job) {
@@ -403,7 +597,7 @@ export default function JobTracker() {
               fontSize: "14px",
             }}
           >
-            No jobs yet. Click Add job.
+            {loading ? "Loading jobs..." : "No jobs yet. Click Add job."}
           </Table.Cell>
         </Table.Row>
       );
@@ -524,6 +718,11 @@ export default function JobTracker() {
 
   return (
     <Box background={pageBg}>
+      {errorText === "" ? null : (
+        <Box color="#b42318" fontSize="sm" marginBottom="0.75rem">
+          {errorText}
+        </Box>
+      )}
       <Flex align="center" justify="space-between" marginBottom="0.85rem">
         <Box fontSize="sm" color="#6b7280">
           Click a cell to edit. Change status in the dropdown.

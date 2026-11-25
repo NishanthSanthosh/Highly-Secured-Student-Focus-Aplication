@@ -1,0 +1,548 @@
+[
+  {
+    "problemId": "two-sum",
+    "order": 1,
+    "title": "Two Sum",
+    "difficulty": "Easy",
+    "tags": [
+      "Array",
+      "Hash Map"
+    ],
+    "description": [
+      "Given an array of integers `nums` and an integer `target`, return the indices of the two numbers that add up to `target`.",
+      "You may assume that each input has exactly one solution, and you may not use the same element twice. You can return the answer in any order."
+    ],
+    "examples": [
+      {
+        "input": "nums = [2,7,11,15], target = 9",
+        "output": "[0,1]",
+        "explanation": "nums[0] + nums[1] == 9, so we return [0, 1]."
+      },
+      {
+        "input": "nums = [3,2,4], target = 6",
+        "output": "[1,2]"
+      }
+    ],
+    "constraints": [
+      "2 <= nums.length <= 10^4",
+      "-10^9 <= nums[i] <= 10^9",
+      "Exactly one valid answer exists."
+    ],
+    "functionName": "twoSum",
+    "starterCode": "/**\n * @param {number[]} nums\n * @param {number} target\n * @return {number[]}\n */\nfunction twoSum(nums, target) {\n\n}\n",
+    "sampleCount": 2,
+    "tests": [
+      {
+        "args": [
+          [
+            2,
+            7,
+            11,
+            15
+          ],
+          9
+        ],
+        "expected": [
+          0,
+          1
+        ]
+      },
+      {
+        "args": [
+          [
+            3,
+            2,
+            4
+          ],
+          6
+        ],
+        "expected": [
+          1,
+          2
+        ]
+      },
+      {
+        "args": [
+          [
+            3,
+            3
+          ],
+          6
+        ],
+        "expected": [
+          0,
+          1
+        ]
+      },
+      {
+        "args": [
+          [
+            -1,
+            -2,
+            -3,
+            -4,
+            -5
+          ],
+          -8
+        ],
+        "expected": [
+          2,
+          4
+        ]
+      },
+      {
+        "args": [
+          [
+            0,
+            4,
+            3,
+            0
+          ],
+          0
+        ],
+        "expected": [
+          0,
+          3
+        ]
+      }
+    ],
+    "orderMatters": false,
+    "approach": [
+      "Brute force checks every pair in O(n^2).",
+      "Walk the array once and remember each number seen so far with its index. For each number, the value that completes the pair is target minus the number; look it up in what has been seen.",
+      "A hash map makes each lookup O(1), so the whole pass is O(n) time and O(n) space."
+    ],
+    "awsNotes": [
+      "The 'remember what I have seen and look it up by key' idea is how DynamoDB works: a GetItem by partition key is a constant-time lookup, like a hash map read.",
+      "ElastiCache (Redis) is the managed in-memory key-value store for the same pattern at larger scale."
+    ]
+  },
+  {
+    "problemId": "valid-parentheses",
+    "order": 2,
+    "title": "Valid Parentheses",
+    "difficulty": "Easy",
+    "tags": [
+      "String",
+      "Stack"
+    ],
+    "description": [
+      "Given a string `s` containing just the characters `(`, `)`, `{`, `}`, `[` and `]`, determine if the input string is valid.",
+      "A string is valid if open brackets are closed by the same type of bracket, in the correct order, and every close bracket has a matching open bracket."
+    ],
+    "examples": [
+      {
+        "input": "s = \"()[]{}\"",
+        "output": "true"
+      },
+      {
+        "input": "s = \"(]\"",
+        "output": "false"
+      },
+      {
+        "input": "s = \"([)]\"",
+        "output": "false"
+      }
+    ],
+    "constraints": [
+      "1 <= s.length <= 10^4",
+      "s consists of parentheses only '()[]{}'."
+    ],
+    "functionName": "isValid",
+    "starterCode": "/**\n * @param {string} s\n * @return {boolean}\n */\nfunction isValid(s) {\n\n}\n",
+    "sampleCount": 3,
+    "tests": [
+      {
+        "args": [
+          "()[]{}"
+        ],
+        "expected": true
+      },
+      {
+        "args": [
+          "(]"
+        ],
+        "expected": false
+      },
+      {
+        "args": [
+          "([)]"
+        ],
+        "expected": false
+      },
+      {
+        "args": [
+          "{[]}"
+        ],
+        "expected": true
+      },
+      {
+        "args": [
+          "(("
+        ],
+        "expected": false
+      },
+      {
+        "args": [
+          "]"
+        ],
+        "expected": false
+      }
+    ],
+    "approach": [
+      "Push every opening bracket on a stack.",
+      "On a closing bracket, the top of the stack must be its matching opening bracket; pop it, otherwise the string is invalid.",
+      "At the end the stack must be empty. O(n) time, O(n) space."
+    ],
+    "awsNotes": [
+      "Checking that every opened thing is closed in the right order is the same shape as validating nested structures such as JSON or CloudFormation templates, which parsers do with a stack.",
+      "AWS Step Functions and the call stack of nested Lambda invocations are real examples of last-in, first-out ordering."
+    ]
+  },
+  {
+    "problemId": "best-time-to-buy-and-sell-stock",
+    "order": 3,
+    "title": "Best Time to Buy and Sell Stock",
+    "difficulty": "Easy",
+    "tags": [
+      "Array",
+      "Dynamic Programming"
+    ],
+    "description": [
+      "You are given an array `prices` where `prices[i]` is the price of a stock on day `i`.",
+      "You want to maximize your profit by choosing a single day to buy and a different, later day to sell. Return the maximum profit you can achieve. If you cannot make any profit, return `0`."
+    ],
+    "examples": [
+      {
+        "input": "prices = [7,1,5,3,6,4]",
+        "output": "5",
+        "explanation": "Buy on day 2 (price = 1) and sell on day 5 (price = 6)."
+      },
+      {
+        "input": "prices = [7,6,4,3,1]",
+        "output": "0",
+        "explanation": "No transaction is done, so the profit is 0."
+      }
+    ],
+    "constraints": [
+      "1 <= prices.length <= 10^5",
+      "0 <= prices[i] <= 10^4"
+    ],
+    "functionName": "maxProfit",
+    "starterCode": "/**\n * @param {number[]} prices\n * @return {number}\n */\nfunction maxProfit(prices) {\n\n}\n",
+    "sampleCount": 2,
+    "tests": [
+      {
+        "args": [
+          [
+            7,
+            1,
+            5,
+            3,
+            6,
+            4
+          ]
+        ],
+        "expected": 5
+      },
+      {
+        "args": [
+          [
+            7,
+            6,
+            4,
+            3,
+            1
+          ]
+        ],
+        "expected": 0
+      },
+      {
+        "args": [
+          [
+            1
+          ]
+        ],
+        "expected": 0
+      },
+      {
+        "args": [
+          [
+            2,
+            4,
+            1
+          ]
+        ],
+        "expected": 2
+      },
+      {
+        "args": [
+          [
+            3,
+            2,
+            6,
+            5,
+            0,
+            3
+          ]
+        ],
+        "expected": 4
+      }
+    ],
+    "approach": [
+      "Brute force tries every buy and sell pair in O(n^2).",
+      "Scan once, tracking the lowest price seen so far. At each day, the best profit if selling today is price minus that minimum; keep the largest.",
+      "O(n) time, O(1) space."
+    ],
+    "awsNotes": [
+      "Tracking a running minimum and maximum over a stream of values is what Amazon Kinesis Data Analytics or a CloudWatch metric math expression does over a time series.",
+      "Time-series data like prices is often stored in DynamoDB with a timestamp sort key or in Amazon Timestream."
+    ]
+  },
+  {
+    "problemId": "maximum-subarray",
+    "order": 4,
+    "title": "Maximum Subarray",
+    "difficulty": "Medium",
+    "tags": [
+      "Array",
+      "Dynamic Programming"
+    ],
+    "description": [
+      "Given an integer array `nums`, find the subarray with the largest sum, and return its sum.",
+      "A subarray is a contiguous, non-empty part of the array."
+    ],
+    "examples": [
+      {
+        "input": "nums = [-2,1,-3,4,-1,2,1,-5,4]",
+        "output": "6",
+        "explanation": "The subarray [4,-1,2,1] has the largest sum, 6."
+      },
+      {
+        "input": "nums = [1]",
+        "output": "1"
+      }
+    ],
+    "constraints": [
+      "1 <= nums.length <= 10^5",
+      "-10^4 <= nums[i] <= 10^4"
+    ],
+    "functionName": "maxSubArray",
+    "starterCode": "/**\n * @param {number[]} nums\n * @return {number}\n */\nfunction maxSubArray(nums) {\n\n}\n",
+    "sampleCount": 2,
+    "tests": [
+      {
+        "args": [
+          [
+            -2,
+            1,
+            -3,
+            4,
+            -1,
+            2,
+            1,
+            -5,
+            4
+          ]
+        ],
+        "expected": 6
+      },
+      {
+        "args": [
+          [
+            1
+          ]
+        ],
+        "expected": 1
+      },
+      {
+        "args": [
+          [
+            5,
+            4,
+            -1,
+            7,
+            8
+          ]
+        ],
+        "expected": 23
+      },
+      {
+        "args": [
+          [
+            -3,
+            -2,
+            -5
+          ]
+        ],
+        "expected": -2
+      }
+    ],
+    "approach": [
+      "Brute force checks every subarray in O(n^2) or O(n^3).",
+      "Kadane's idea: at each element, either extend the best subarray ending at the previous element or start fresh at this element. Keep a running best-ending-here and a global best.",
+      "O(n) time, O(1) space; this is a small dynamic programming recurrence."
+    ],
+    "awsNotes": [
+      "A one-pass running aggregate over a stream is how Kinesis or Lambda stream processors compute rolling statistics without storing the whole data set.",
+      "Finding the best contiguous window (for example the busiest period of traffic) is a typical analysis on CloudWatch or Athena data."
+    ]
+  },
+  {
+    "problemId": "merge-intervals",
+    "order": 5,
+    "title": "Merge Intervals",
+    "difficulty": "Medium",
+    "tags": [
+      "Array",
+      "Sorting"
+    ],
+    "description": [
+      "Given an array of `intervals` where `intervals[i] = [start, end]`, merge all overlapping intervals, and return an array of the non-overlapping intervals that cover all the intervals in the input.",
+      "Return the result sorted by start value."
+    ],
+    "examples": [
+      {
+        "input": "intervals = [[1,3],[2,6],[8,10],[15,18]]",
+        "output": "[[1,6],[8,10],[15,18]]",
+        "explanation": "[1,3] and [2,6] overlap, so they are merged into [1,6]."
+      },
+      {
+        "input": "intervals = [[1,4],[4,5]]",
+        "output": "[[1,5]]",
+        "explanation": "Intervals [1,4] and [4,5] are considered overlapping."
+      }
+    ],
+    "constraints": [
+      "1 <= intervals.length <= 10^4",
+      "intervals[i].length == 2",
+      "0 <= start <= end <= 10^4"
+    ],
+    "functionName": "merge",
+    "starterCode": "/**\n * @param {number[][]} intervals\n * @return {number[][]}\n */\nfunction merge(intervals) {\n\n}\n",
+    "sampleCount": 2,
+    "tests": [
+      {
+        "args": [
+          [
+            [
+              1,
+              3
+            ],
+            [
+              2,
+              6
+            ],
+            [
+              8,
+              10
+            ],
+            [
+              15,
+              18
+            ]
+          ]
+        ],
+        "expected": [
+          [
+            1,
+            6
+          ],
+          [
+            8,
+            10
+          ],
+          [
+            15,
+            18
+          ]
+        ]
+      },
+      {
+        "args": [
+          [
+            [
+              1,
+              4
+            ],
+            [
+              4,
+              5
+            ]
+          ]
+        ],
+        "expected": [
+          [
+            1,
+            5
+          ]
+        ]
+      },
+      {
+        "args": [
+          [
+            [
+              4,
+              7
+            ],
+            [
+              1,
+              4
+            ]
+          ]
+        ],
+        "expected": [
+          [
+            1,
+            7
+          ]
+        ]
+      },
+      {
+        "args": [
+          [
+            [
+              1,
+              4
+            ],
+            [
+              2,
+              3
+            ]
+          ]
+        ],
+        "expected": [
+          [
+            1,
+            4
+          ]
+        ]
+      },
+      {
+        "args": [
+          [
+            [
+              5,
+              5
+            ]
+          ]
+        ],
+        "expected": [
+          [
+            5,
+            5
+          ]
+        ]
+      }
+    ],
+    "approach": [
+      "Sort the intervals by start time.",
+      "Walk through them keeping a current merged interval. If the next interval starts at or before the current end, extend the end to the larger of the two; otherwise push the current one and start a new one.",
+      "Sorting dominates: O(n log n) time, O(n) space for the result."
+    ],
+    "awsNotes": [
+      "Merging overlapping time ranges is the same problem as combining overlapping maintenance windows, reservation slots or scheduled Amazon EventBridge rules.",
+      "In DynamoDB, a sort key on start time lets a Query return intervals already ordered, which removes the sorting step."
+    ]
+  }
+]

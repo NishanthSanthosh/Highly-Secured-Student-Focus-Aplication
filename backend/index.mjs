@@ -32,14 +32,12 @@ function json(statusCode, body) {
   return { statusCode, headers, body: JSON.stringify(body) };
 }
 
-function toPem(raw) {
-  const body = String(raw)
-    .replace("-----BEGIN PUBLIC KEY-----", "")
-    .replace("-----END PUBLIC KEY-----", "")
-    .replace(/\s/g, "");
-  const lines = body.match(/.{1,64}/g).join("\n");
-  return "-----BEGIN PUBLIC KEY-----\n" + lines + "\n-----END PUBLIC KEY-----";
-}
+const COGNITO_ISSUER =
+  "https://cognito-idp.us-east-1.amazonaws.com/us-east-1_pu46xIWnw";
+const COGNITO_CLIENT_ID = "3pd3ee8p7q31hrf9r8nef1m3h8";
+const JWKS_URL = COGNITO_ISSUER + "/.well-known/jwks.json";
+
+let cachedKeys = [];
 
 function textOrBlank(value) {
   if (value === undefined) {
@@ -87,9 +85,90 @@ function decodePart(part) {
   return Buffer.from(padded, "base64");
 }
 
-function verifyJwt(token) {
-  const issuer = process.env.KEYCLOAK_ISSUER;
-  const pem = toPem(process.env.KEYCLOAK_PUBLIC_KEY);
+async function getSigningKeys() {
+  if (cachedKeys.length > 0) {
+    return cachedKeys;
+  }
+
+  const response = await fetch(JWKS_URL);
+  const data = await response.json();
+  let keys = data.keys;
+  if (keys === undefined) {
+    keys = [];
+  }
+  if (keys === null) {
+    keys = [];
+  }
+  cachedKeys = keys;
+  return cachedKeys;
+}
+
+function headerKid(header) {
+  if (header.kid === undefined) {
+    return "";
+  }
+  if (header.kid === null) {
+    return "";
+  }
+  return header.kid;
+}
+
+function findKey(keys, kid) {
+  for (const key of keys) {
+    if (key.kid === kid) {
+      return key;
+    }
+  }
+  return null;
+}
+
+function pemFromJwk(jwk) {
+  const key = crypto.createPublicKey({
+    key: jwk,
+    format: "jwk",
+  });
+  return key.export({ type: "spki", format: "pem" });
+}
+
+function tokenClientId(payload) {
+  if (payload.client_id !== undefined) {
+    if (payload.client_id !== null) {
+      if (payload.client_id !== "") {
+        return payload.client_id;
+      }
+    }
+  }
+  if (payload.aud !== undefined) {
+    if (payload.aud !== null) {
+      if (payload.aud !== "") {
+        return payload.aud;
+      }
+    }
+  }
+  return "";
+}
+
+function headerAlg(header) {
+  if (header.alg === undefined) {
+    return "";
+  }
+  if (header.alg === null) {
+    return "";
+  }
+  return header.alg;
+}
+
+function payloadTokenUse(payload) {
+  if (payload.token_use === undefined) {
+    return "";
+  }
+  if (payload.token_use === null) {
+    return "";
+  }
+  return payload.token_use;
+}
+
+async function verifyJwt(token) {
   const [h, p, s] = token.split(".");
   if (h === undefined) {
     throw new Error("bad token");
@@ -110,6 +189,28 @@ function verifyJwt(token) {
     throw new Error("bad token");
   }
 
+  const header = JSON.parse(decodePart(h).toString());
+  if (headerAlg(header) !== "RS256") {
+    throw new Error("bad algorithm");
+  }
+
+  const kid = headerKid(header);
+  if (kid === "") {
+    throw new Error("unknown key");
+  }
+
+  let keys = await getSigningKeys();
+  let jwk = findKey(keys, kid);
+  if (jwk === null) {
+    cachedKeys = [];
+    keys = await getSigningKeys();
+    jwk = findKey(keys, kid);
+  }
+  if (jwk === null) {
+    throw new Error("unknown key");
+  }
+
+  const pem = pemFromJwk(jwk);
   const ok = crypto.verify(
     "RSA-SHA256",
     Buffer.from(`${h}.${p}`),
@@ -121,14 +222,24 @@ function verifyJwt(token) {
   }
 
   const payload = JSON.parse(decodePart(p).toString());
-  if (payload.iss !== issuer) {
+  if (payload.iss !== COGNITO_ISSUER) {
     throw new Error("bad issuer");
   }
+  if (tokenClientId(payload) !== COGNITO_CLIENT_ID) {
+    throw new Error("bad audience");
+  }
+  if (payloadTokenUse(payload) !== "access") {
+    throw new Error("bad token use");
+  }
+  if (payload.exp === undefined) {
+    throw new Error("expired");
+  }
+  if (payload.exp === null) {
+    throw new Error("expired");
+  }
   const now = Math.floor(Date.now() / 1000);
-  if (payload.exp !== undefined) {
-    if (payload.exp < now) {
-      throw new Error("expired");
-    }
+  if (payload.exp < now) {
+    throw new Error("expired");
   }
   return payload;
 }
@@ -196,7 +307,7 @@ export const handler = async (event) => {
 
   let payload;
   try {
-    payload = verifyJwt(token);
+    payload = await verifyJwt(token);
   } catch (err) {
     return json(401, { message: err.message });
   }

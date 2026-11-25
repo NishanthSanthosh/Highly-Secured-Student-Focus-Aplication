@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+﻿import { useEffect, useRef, useState } from "react";
 import {
   Box,
   Button,
@@ -7,20 +7,30 @@ import {
   Select,
   createListCollection,
 } from "@chakra-ui/react";
-import { FiEdit2 } from "react-icons/fi";
-import keycloak from "@/auth/keycloak";
+import { FiCalendar, FiPlus, FiTrash2 } from "react-icons/fi";
+import { useAuth } from "react-oidc-context";
+import { currentAccessToken, usernameFromUser } from "@/auth/cognito";
+import { API_BASE } from "@/api/client";
+import {
+  hasPendingWrites,
+  peekCache,
+  putCache,
+  writeFinished,
+  writeStarted,
+} from "@/api/cache";
+import { theme } from "@/theme";
 
-const brand = "#822b09";
-const brandSoft = "#f6efe9";
-const brandLine = "#efe4dc";
-const pageBg = "#f7f3f0";
-const laneBg = "#eee6df";
+const brand = theme.brand;
+const brandSoft = theme.brandSoft;
+const brandLine = theme.line;
+const pageBg = "transparent";
+const laneBg = "#ffedd5";
 const POMODORO_SECONDS = 25 * 60;
-const TASKS_API = "https://ussmy5vbjh.execute-api.us-east-1.amazonaws.com";
+const TASKS_API = API_BASE;
 
 const priorityColors = {
   high: { bg: "#fde8e8", text: "#b42318" },
-  medium: { bg: "#f6efe9", text: "#822b09" },
+  medium: { bg: "#ffedd5", text: "#c2410c" },
   low: { bg: "#f3f0ed", text: "#6b7280" },
 };
 
@@ -167,10 +177,13 @@ function taskFromApi(task) {
   };
 }
 
-async function authHeaders() {
-  await keycloak.updateToken(30);
+function authHeaders() {
+  const token = currentAccessToken();
+  if (token === "") {
+    throw new Error("missing token");
+  }
   return {
-    Authorization: "Bearer " + keycloak.token,
+    Authorization: "Bearer " + token,
     "Content-Type": "application/json",
   };
 }
@@ -275,11 +288,11 @@ async function apiDeleteTask(taskId) {
 
 const inlineInputStyle = {
   minWidth: 0,
-  padding: "0.2rem 0.4rem",
-  borderRadius: "6px",
-  border: `1px solid ${brand}`,
+  padding: "0.3rem 0.5rem",
+  borderRadius: "8px",
+  border: `1px solid ${brandLine}`,
   background: "white",
-  fontSize: "13px",
+  fontSize: "14px",
   outline: "none",
 };
 
@@ -295,14 +308,14 @@ function titleFontSize(isBoard) {
   if (isBoard === true) {
     return "15px";
   }
-  return "13px";
+  return "15px";
 }
 
 function titleBoxFontSize(isBoard) {
   if (isBoard === true) {
     return "15px";
   }
-  return "sm";
+  return "15px";
 }
 
 function titleLineHeight(isBoard) {
@@ -343,15 +356,15 @@ function titleDecoration(task) {
 function titleDisplay(title) {
   if (title === undefined) {
     return (
-      <Box as="span" color="#9ca3af" fontWeight="500">
-        Task name
+      <Box as="span" color={theme.muted} fontWeight="500">
+        Untitled task
       </Box>
     );
   }
   if (title === "") {
     return (
-      <Box as="span" color="#9ca3af" fontWeight="500">
-        Task name
+      <Box as="span" color={theme.muted} fontWeight="500">
+        Untitled task
       </Box>
     );
   }
@@ -370,14 +383,14 @@ function dueColor(isLate) {
   if (isLate === true) {
     return "#b42318";
   }
-  return "#6b7280";
+  return theme.muted;
 }
 
 function duePrefix(isLate) {
   if (isLate === true) {
     return "Overdue ";
   }
-  return "Due ";
+  return "";
 }
 
 function timerSeconds(isSelected, secondsLeft) {
@@ -396,30 +409,30 @@ function timerLabel(runningHere) {
 
 function cardRadius(isBoard) {
   if (isBoard === true) {
-    return "8px";
+    return "12px";
   }
-  return "4px";
+  return "0";
 }
 
 function cardPadding(isBoard) {
   if (isBoard === true) {
-    return "0.9rem 0.95rem 0.8rem";
+    return "0.95rem 1rem 0.85rem";
   }
-  return "0.55rem 0.75rem";
+  return "0.85rem 1rem";
 }
 
 function cardMinHeight(isBoard) {
   if (isBoard === true) {
-    return "118px";
+    return "120px";
   }
   return "auto";
 }
 
 function cardMargin(isBoard) {
   if (isBoard === true) {
-    return "0.65rem";
+    return "0.55rem";
   }
-  return "0.5rem";
+  return "0";
 }
 
 function cardCursor(canDrag) {
@@ -461,18 +474,15 @@ function tabColor(isActive) {
   if (isActive === true) {
     return brand;
   }
-  return "#6b7280";
-}
-
-function tabBorder(isActive) {
-  if (isActive === true) {
-    return `2px solid ${brand}`;
-  }
-  return "2px solid transparent";
+  return theme.muted;
 }
 
 export default function TaskManager() {
-  const [tasks, setTasks] = useState([]);
+  const auth = useAuth();
+  const cacheKey = `tasks:${usernameFromUser(auth.user)}`;
+  // Tasks seen on an earlier visit show straight away while fresh ones load.
+  const cached = peekCache(cacheKey);
+  const [tasks, setTasks] = useState(() => (cached === undefined ? [] : cached.tasks));
   const [loadError, setLoadError] = useState("");
   const [selectedId, setSelectedId] = useState("");
   const [secondsLeft, setSecondsLeft] = useState(POMODORO_SECONDS);
@@ -485,14 +495,37 @@ export default function TaskManager() {
   const [editValue, setEditValue] = useState("");
   const editDraftRef = useRef({ id: "", field: "", value: "" });
   const phaseEndedRef = useRef(false);
-  const tasksRef = useRef([]);
+  const tasksRef = useRef(cached === undefined ? [] : cached.tasks);
   const unsavedIdsRef = useRef(new Set());
-  const savedIdsRef = useRef(new Set());
+  const savedIdsRef = useRef(new Set(cached === undefined ? [] : cached.saved));
+  // True when the page started from the cache rather than an empty list.
+  const startedFromCacheRef = useRef(cached !== undefined);
+  // True once the list on screen reflects the server (fetched or cached).
+  const haveServerDataRef = useRef(cached !== undefined);
+  // True once the student has changed anything on this visit.
+  const touchedRef = useRef(false);
   const saveChainRef = useRef(Promise.resolve());
 
-  function applyTasks(nextList) {
+  // Keeps the cached copy in step with the list. Rows that only exist on
+  // screen (a new task with no title yet) are left out.
+  function remember() {
+    if (haveServerDataRef.current) {
+      putCache(cacheKey, {
+        tasks: tasksRef.current.filter(
+          (task) => unsavedIdsRef.current.has(task.id) === false,
+        ),
+        saved: [...savedIdsRef.current],
+      });
+    }
+  }
+
+  function applyTasks(nextList, fromServer = false) {
+    if (fromServer === false) {
+      touchedRef.current = true;
+    }
     tasksRef.current = nextList;
     setTasks(nextList);
+    remember();
   }
 
   useEffect(() => {
@@ -500,9 +533,18 @@ export default function TaskManager() {
     apiGetTasks()
       .then((list) => {
         if (cancelled === false) {
+          // Keep what is on screen if the student has changed something
+          // that has not reached the server yet.
+          if (startedFromCacheRef.current) {
+            if (touchedRef.current || hasPendingWrites()) {
+              haveServerDataRef.current = true;
+              return;
+            }
+          }
           savedIdsRef.current = new Set(list.map((task) => task.id));
           unsavedIdsRef.current = new Set();
-          applyTasks(list);
+          haveServerDataRef.current = true;
+          applyTasks(list, true);
         }
       })
       .catch((err) => {
@@ -563,6 +605,7 @@ export default function TaskManager() {
   }, [secondsLeft, selectedId, isRunning]);
 
   function persistTask(taskId, fields) {
+    writeStarted();
     const nextTasks = [];
     for (const task of tasksRef.current) {
       if (task.id === taskId) {
@@ -619,11 +662,13 @@ export default function TaskManager() {
           }
         }
         await apiPatchTask(id, taskUpdateBody(latest));
+        remember();
       })
       .catch((err) => {
         savedIdsRef.current.delete(taskId);
         setLoadError(messageOr(err.message, "Could not save task"));
-      });
+      })
+      .finally(writeFinished);
   }
 
   function fieldValue(task, field) {
@@ -783,9 +828,12 @@ export default function TaskManager() {
     applyTasks(remaining);
 
     if (wasUnsaved === false) {
-      apiDeleteTask(taskId).catch((err) => {
-        setLoadError(messageOr(err.message, "Could not delete task"));
-      });
+      writeStarted();
+      apiDeleteTask(taskId)
+        .catch((err) => {
+          setLoadError(messageOr(err.message, "Could not delete task"));
+        })
+        .finally(writeFinished);
     }
   }
 
@@ -908,9 +956,9 @@ export default function TaskManager() {
   }
 
   const tabs = [
-    { id: "backlog", label: "List of tasks" },
-    { id: "board", label: "Task Board" },
-    { id: "previous", label: "History" },
+    { id: "backlog", label: "Inbox" },
+    { id: "board", label: "Board" },
+    { id: "previous", label: "Done" },
   ];
 
   function renderTitleField(task, isBoard) {
@@ -945,14 +993,14 @@ export default function TaskManager() {
         minWidth="0"
         fontSize={titleBoxFontSize(isBoard)}
         fontWeight="600"
-        color="#1f2937"
+        color={theme.text}
         lineHeight={titleLineHeight(isBoard)}
         overflow={titleOverflow(isBoard)}
         textOverflow={titleTextOverflow(isBoard)}
         whiteSpace={titleWhiteSpace(isBoard)}
         cursor="text"
-        borderRadius="6px"
-        padding="0.15rem 0.25rem"
+        borderRadius="8px"
+        padding="0.15rem 0.3rem"
         title="Click to rename"
         textDecoration={titleDecoration(task)}
         _hover={{ background: brandSoft }}
@@ -996,15 +1044,17 @@ export default function TaskManager() {
             fontWeight="700"
             background={priorityStyle.bg}
             color={priorityStyle.text}
-            padding="0.2rem 0.45rem"
+            padding="0.22rem 0.6rem"
             borderRadius="999px"
             border="none"
             minHeight="auto"
             height="auto"
             cursor="pointer"
+            boxShadow="none"
           >
             <Select.ValueText />
           </Select.Trigger>
+          <Select.IndicatorGroup display="none" />
         </Select.Control>
         <Select.Positioner>
           <Select.Content>
@@ -1034,10 +1084,29 @@ export default function TaskManager() {
     }
 
     let dueControl = (
-      <Box fontSize="12px" color={dueColor(isLate)}>
-        {duePrefix(isLate)}
-        {formatDueLabel(task.dueDate)}
-      </Box>
+      <Flex
+        align="center"
+        gap="0.35rem"
+        fontSize="12px"
+        fontWeight="500"
+        color={dueColor(isLate)}
+        padding="0.22rem 0.55rem"
+        borderRadius="999px"
+        cursor="pointer"
+        title="Change due date"
+        _hover={{ background: brandSoft }}
+        onMouseDown={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation();
+          startEdit(task, "due");
+        }}
+      >
+        <FiCalendar size={13} />
+        <Box>
+          {duePrefix(isLate)}
+          {formatDueLabel(task.dueDate)}
+        </Box>
+      </Flex>
     );
     if (isEditingDue === true) {
       dueControl = (
@@ -1059,37 +1128,9 @@ export default function TaskManager() {
       );
     }
 
-    let editButton = null;
-    if (isEditingDue === false) {
-      editButton = (
-        <Button
-          variant="plain"
-          display="flex"
-          alignItems="center"
-          justifyContent="center"
-          minWidth="auto"
-          height="auto"
-          color={brand}
-          padding="0.15rem"
-          borderRadius="4px"
-          aria-label="Edit due date"
-          title="Edit due date"
-          _hover={{ background: brandSoft }}
-          onMouseDown={(event) => event.stopPropagation()}
-          onClick={(event) => {
-            event.stopPropagation();
-            startEdit(task, "due");
-          }}
-        >
-          <FiEdit2 size={13} />
-        </Button>
-      );
-    }
-
     return (
       <Flex align="center" gap="0.35rem" flexShrink="0">
         {dueControl}
-        {editButton}
       </Flex>
     );
   }
@@ -1122,7 +1163,7 @@ export default function TaskManager() {
             size="xs"
             background={brand}
             color="white"
-            _hover={{ background: "#6f2408" }}
+            _hover={{ background: "#9a3412" }}
             onMouseDown={(event) => event.stopPropagation()}
             onClick={(event) => {
               event.stopPropagation();
@@ -1168,7 +1209,15 @@ export default function TaskManager() {
       if (isTaskDone(task) === false) {
         if (onBoard === true) {
           boardAction = (
-            <Box flexShrink="0" fontSize="11px" color="#6b7280">
+            <Box
+              flexShrink="0"
+              fontSize="11px"
+              fontWeight="600"
+              color={theme.brand}
+              background={theme.brandSoft}
+              borderRadius="999px"
+              padding="0.2rem 0.55rem"
+            >
               On board
             </Box>
           );
@@ -1177,9 +1226,11 @@ export default function TaskManager() {
             <Button
               size="xs"
               flexShrink="0"
-              background={brand}
-              color="white"
-              _hover={{ background: "#6f2408" }}
+              variant="outline"
+              borderColor={brandLine}
+              color={theme.text}
+              background="white"
+              _hover={{ background: brandSoft, borderColor: brand }}
               onMouseDown={(event) => event.stopPropagation()}
               onClick={() => addToBoard(task.id)}
             >
@@ -1191,26 +1242,28 @@ export default function TaskManager() {
     }
 
     let cardBody = (
-      <Flex align="center" gap="0.5rem" whiteSpace="nowrap">
+      <Flex align="center" justify="space-between" gap="1rem">
         {renderTitleField(task, false)}
-        {renderPriorityField(task)}
-        {renderDueField(task)}
-        {boardAction}
-        <Button
-          variant="plain"
-          flexShrink="0"
-          minWidth="auto"
-          height="auto"
-          padding="0"
-          fontSize="lg"
-          lineHeight="1"
-          color="#9ca3af"
-          onMouseDown={(event) => event.stopPropagation()}
-          onClick={() => deleteTask(task.id)}
-          aria-label="Delete task"
-        >
-          x
-        </Button>
+        <Flex align="center" gap="0.55rem" flexShrink="0">
+          {renderPriorityField(task)}
+          {renderDueField(task)}
+          {boardAction}
+          <Button
+            variant="plain"
+            flexShrink="0"
+            minWidth="auto"
+            height="auto"
+            padding="0.3rem"
+            color={theme.muted}
+            borderRadius="8px"
+            _hover={{ background: "#fde8e8", color: "#b42318" }}
+            onMouseDown={(event) => event.stopPropagation()}
+            onClick={() => deleteTask(task.id)}
+            aria-label="Delete task"
+          >
+            <FiTrash2 size={15} />
+          </Button>
+        </Flex>
       </Flex>
     );
     if (isBoard === true) {
@@ -1223,15 +1276,15 @@ export default function TaskManager() {
               flexShrink="0"
               minWidth="auto"
               height="auto"
-              padding="0"
-              fontSize="lg"
-              lineHeight="1"
-              color="#9ca3af"
+              padding="0.25rem"
+              color={theme.muted}
+              borderRadius="8px"
+              _hover={{ background: "#fde8e8", color: "#b42318" }}
               onMouseDown={(event) => event.stopPropagation()}
               onClick={() => deleteTask(task.id)}
               aria-label="Delete task"
             >
-              x
+              <FiTrash2 size={15} />
             </Button>
           </Flex>
           <Flex wrap="wrap" align="center" gap="0.5rem" marginTop="0.75rem">
@@ -1248,6 +1301,17 @@ export default function TaskManager() {
       if (isEditing === false) {
         canStartDrag = true;
       }
+    }
+
+    let rowBorder = "none";
+    let rowBorderBottom = "1px solid " + brandLine;
+    let rowShadow = "none";
+    let rowHover = "#fffaf5";
+    if (isBoard === true) {
+      rowBorder = "1px solid " + brandLine;
+      rowBorderBottom = "none";
+      rowShadow = "0 1px 2px rgba(31, 23, 20, 0.04)";
+      rowHover = "white";
     }
 
     return (
@@ -1270,10 +1334,11 @@ export default function TaskManager() {
         marginBottom={cardMargin(isBoard)}
         cursor={cardCursor(canDrag)}
         opacity={cardOpacity(isDragging)}
-        boxShadow="0 1px 1px rgba(82, 43, 9, 0.08), 0 0 0 1px rgba(82, 43, 9, 0.06)"
+        border={rowBorder}
+        borderBottom={rowBorderBottom}
+        boxShadow={rowShadow}
         _hover={{
-          boxShadow:
-            "0 4px 10px rgba(82, 43, 9, 0.12), 0 0 0 1px rgba(130, 43, 9, 0.12)",
+          background: rowHover,
         }}
       >
         {cardBody}
@@ -1286,11 +1351,11 @@ export default function TaskManager() {
       return (
         <Box
           border={`1px dashed ${brandLine}`}
-          borderRadius="6px"
-          padding="1.25rem 0.75rem"
+          borderRadius="12px"
+          padding="1.5rem 0.85rem"
           textAlign="center"
-          fontSize="sm"
-          color="#9ca3af"
+          fontSize="13px"
+          color={theme.muted}
           background={dropEmptyBackground(isActive)}
         >
           {column.empty}
@@ -1312,11 +1377,10 @@ export default function TaskManager() {
         key={column.id}
         direction="column"
         flex="1"
-        minWidth="300px"
-        maxWidth="420px"
-        minHeight="calc(100vh - 230px)"
+        minWidth="260px"
+        minHeight="calc(100vh - 250px)"
         background={laneBg}
-        borderRadius="8px"
+        borderRadius="16px"
         border={dropBorder(isActive)}
         onDragOver={(event) => {
           event.preventDefault();
@@ -1348,7 +1412,7 @@ export default function TaskManager() {
             fontWeight="700"
             letterSpacing="0.04em"
             textTransform="uppercase"
-            color="#4b5563"
+            color={theme.muted}
           >
             {column.label}
           </Box>
@@ -1391,66 +1455,80 @@ export default function TaskManager() {
     for (const task of openTasks) {
       cards.push(renderTaskCard(task, false, true));
     }
-    return (
-      <Box>
-        <Box fontSize="sm" color="#6b7280" marginBottom="0.85rem">
-          Click Add task, then edit the name, priority, or due date.
-        </Box>
+    let listBody = cards;
+    if (openTasks.length === 0) {
+      listBody = (
         <Box
-          width="100%"
-          background={laneBg}
-          borderRadius="8px"
-          padding="0.7rem 0.85rem 0.85rem"
-          minHeight="calc(100vh - 260px)"
+          padding="2.5rem 1.25rem"
+          textAlign="center"
+          color={theme.muted}
+          fontSize="14px"
         >
-          <Flex justify="space-between" align="center" marginBottom="0.55rem">
-            <Box
-              fontSize="12px"
-              fontWeight="700"
-              letterSpacing="0.04em"
-              textTransform="uppercase"
-              color="#4b5563"
-            >
-              List of tasks
+          No open tasks. Add one to start the week.
+        </Box>
+      );
+    }
+
+    return (
+      <Box
+        width="100%"
+        background={theme.card}
+        border={"1px solid " + brandLine}
+        borderRadius="16px"
+        overflow="hidden"
+      >
+        <Flex
+          justify="space-between"
+          align="center"
+          padding="0.9rem 1.1rem"
+          borderBottom={"1px solid " + brandLine}
+        >
+          <Flex align="center" gap="0.55rem">
+            <Box fontWeight="700" fontSize="15px" color={theme.text}>
+              Inbox
             </Box>
             <Box
-              minWidth="22px"
-              textAlign="center"
-              fontSize="11px"
-              fontWeight="700"
-              color={brand}
-              background="white"
+              fontSize="12px"
+              fontWeight="600"
+              color={theme.muted}
+              background={theme.brandSoft}
               borderRadius="999px"
-              padding="0.05rem 0.4rem"
+              padding="0.1rem 0.5rem"
             >
               {openTasks.length}
             </Box>
           </Flex>
-          {cards}
           <Button
-            variant="plain"
-            width="100%"
-            display="flex"
-            alignItems="center"
-            justifyContent="center"
-            gap="0.4rem"
-            marginTop="0.15rem"
-            padding="0.7rem 0.85rem"
-            border={`1.5px dashed ${brand}`}
-            borderRadius="8px"
-            background="transparent"
-            color={brand}
-            fontSize="sm"
-            fontWeight="700"
-            _hover={{ background: brandSoft }}
+            size="sm"
+            background={brand}
+            color="white"
+            borderRadius="10px"
+            _hover={{ background: theme.brandHover }}
             onClick={addTask}
           >
-            <Box as="span" fontSize="lg" lineHeight="1">
-              +
-            </Box>
+            <FiPlus size={16} />
             Add task
           </Button>
-        </Box>
+        </Flex>
+        {listBody}
+        <Button
+          variant="plain"
+          width="100%"
+          display="flex"
+          alignItems="center"
+          justifyContent="flex-start"
+          gap="0.5rem"
+          padding="0.85rem 1.1rem"
+          color={theme.muted}
+          fontSize="14px"
+          fontWeight="500"
+          borderRadius="0"
+          _hover={{ background: theme.brandSoft, color: theme.brand }}
+          onClick={addTask}
+        >
+          <FiPlus size={16} />
+          Add task
+        </Button>
       </Box>
     );
   }
@@ -1460,7 +1538,7 @@ export default function TaskManager() {
       return null;
     }
     return (
-      <Flex gap="0.75rem" align="flex-start" overflowX="auto">
+      <Flex gap="0.75rem" align="flex-start" overflowX="auto" width="100%">
         {renderDropColumn({
           id: "todo",
           label: "To do",
@@ -1492,12 +1570,12 @@ export default function TaskManager() {
     }
     let history = (
       <Box
-        background="white"
-        border={`1px solid ${brandLine}`}
-        borderRadius="8px"
-        padding="1.25rem"
-        fontSize="sm"
-        color="#9ca3af"
+        background={theme.card}
+        border={"1px solid " + brandLine}
+        borderRadius="16px"
+        padding="1.5rem"
+        fontSize="14px"
+        color={theme.muted}
       >
         No completed tasks yet.
       </Box>
@@ -1507,36 +1585,56 @@ export default function TaskManager() {
       for (const task of previousTasks) {
         cards.push(renderTaskCard(task, false));
       }
-      history = cards;
-    }
-    return (
-      <Box maxWidth="520px">
-        <Box fontSize="sm" color="#6b7280" marginBottom="0.75rem">
-          Completed tasks
+      history = (
+        <Box
+          background={theme.card}
+          border={"1px solid " + brandLine}
+          borderRadius="16px"
+          overflow="hidden"
+        >
+          <Box
+            padding="0.9rem 1.1rem"
+            borderBottom={"1px solid " + brandLine}
+            fontWeight="700"
+            fontSize="15px"
+            color={theme.text}
+          >
+            Completed
+          </Box>
+          {cards}
         </Box>
-        {history}
-      </Box>
-    );
+      );
+    }
+    return <Box width="100%">{history}</Box>;
   }
 
   return (
     <Box background={pageBg}>
       <Flex
-        gap="1.25rem"
-        marginBottom="1rem"
-        borderBottom={`1px solid ${brandLine}`}
+        gap="0.35rem"
+        marginBottom="1.1rem"
+        background={theme.card}
+        border={"1px solid " + brandLine}
+        borderRadius="12px"
+        padding="0.3rem"
+        width="fit-content"
       >
         {tabs.map((tab) => {
           const isActive = activeTab === tab.id;
+          let tabBackground = "transparent";
+          if (isActive === true) {
+            tabBackground = theme.brandSoft;
+          }
           return (
             <Button
               key={tab.id}
               variant="plain"
-              padding="0.55rem 0.1rem 0.65rem"
-              fontSize="sm"
+              padding="0.45rem 0.9rem"
+              fontSize="13px"
               fontWeight={tabWeight(isActive)}
               color={tabColor(isActive)}
-              borderBottom={tabBorder(isActive)}
+              background={tabBackground}
+              borderRadius="9px"
               onClick={() => setActiveTab(tab.id)}
             >
               {tab.label}

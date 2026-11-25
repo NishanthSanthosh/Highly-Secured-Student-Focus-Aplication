@@ -1,0 +1,14 @@
+{
+  "name": "student-focus-backend",
+  "private": true,
+  "description": "Lambda functions for the student focus app. The AWS SDK is provided by the Lambda runtime; it is only installed here for local tests.",
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\"",
+    "seed:problems": "node problems/seed.mjs"
+  },
+  "devDependencies": {
+    "@aws-sdk/client-bedrock-runtime": "^3.1170.0",
+    "@aws-sdk/client-dynamodb": "^3.0.0",
+    "@aws-sdk/util-dynamodb": "^3.0.0"
+  }
+}

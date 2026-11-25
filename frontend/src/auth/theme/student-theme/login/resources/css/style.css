@@ -102,9 +102,9 @@ body {
 }
 
 button#kc-login {
-  background: #822b09 !important;
+  background: #c2410c !important;
 
-  border-color: #822b09 !important;
+  border-color: #c2410c !important;
 
   border-radius: 8px !important;
 
@@ -114,9 +114,9 @@ button#kc-login {
 }
 
 button#kc-login:hover {
-  background: #6f2408 !important;
+  background: #9a3412 !important;
 
-  border-color: #6f2408 !important;
+  border-color: #9a3412 !important;
 }
 
 #authenticateWebAuthnButton {
@@ -124,7 +124,7 @@ button#kc-login:hover {
 }
 
 .pf-v5-c-login__main a {
-  color: #822b09 !important;
+  color: #c2410c !important;
 }
 
 .pf-v5-c-login__main-footer {
@@ -160,8 +160,8 @@ button#kc-login:hover {
 }
 #kc-form-buttons {
   width: 100% !important;
-  background: #822b09 !important;
-  border: 1px solid #822b09 !important;
+  background: #c2410c !important;
+  border: 1px solid #c2410c !important;
   border-radius: 8px !important;
   min-height: 48px !important;
   color: #ffffff !important;
@@ -169,13 +169,13 @@ button#kc-login:hover {
 }
 
 #kc-form-buttons:hover {
-  background: #6f2408 !important;
-  border-color: #6f2408 !important;
+  background: #9a3412 !important;
+  border-color: #9a3412 !important;
 }
 #kc-form-buttons input[type="submit"] {
   width: 100% !important;
-  background: #822b09 !important;
-  border: 1px solid #822b09 !important;
+  background: #c2410c !important;
+  border: 1px solid #c2410c !important;
   border-radius: 8px !important;
   min-height: 48px !important;
   color: #ffffff !important;
@@ -183,8 +183,8 @@ button#kc-login:hover {
 }
 
 #kc-form-buttons input[type="submit"]:hover {
-  background: #6f2408 !important;
-  border-color: #6f2408 !important;
+  background: #9a3412 !important;
+  border-color: #9a3412 !important;
 }
 .pf-v5-c-form-control {
   border: 1px solid #e5e7eb !important;

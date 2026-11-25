@@ -1,0 +1,8 @@
+node_modules
+dist
+.vite
+*.local
+deploy.settings.json
+deploy.settings.*.json
+!deploy.settings.example.json
+.DS_Store

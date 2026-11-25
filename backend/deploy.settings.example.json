@@ -1,0 +1,10 @@
+﻿{
+    "region":  "us-east-1",
+    "runtime":  "nodejs24.x",
+    "apiId":  "your-http-api-id",
+    "authorizerId":  "your-jwt-authorizer-id",
+    "allowedOrigin":  "http://localhost:5173",
+    "cognitoIssuer":  "https://cognito-idp.us-east-1.amazonaws.com/us-east-1_XXXXXXXXX",
+    "cognitoClientId":  "your-app-client-id",
+    "bedrockModelId":  "us.amazon.nova-pro-v1:0"
+}

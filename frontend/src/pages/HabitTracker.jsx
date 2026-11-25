@@ -1,10 +1,19 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Box, Button, Flex, Input, Table } from "@chakra-ui/react";
-import keycloak from "@/auth/keycloak";
+import { useAuth } from "react-oidc-context";
+import { usernameFromUser } from "@/auth/cognito";
+import { apiRequest, errorMessage } from "@/api/client";
+import {
+  hasPendingWrites,
+  peekCache,
+  putCache,
+  writeFinished,
+  writeStarted,
+} from "@/api/cache";
 
-const brand = "#822b09";
-const brandSoft = "#f6efe9";
-const brandLine = "#efe4dc";
+const brand = "#c2410c";
+const brandSoft = "#ffedd5";
+const brandLine = "#fed7aa";
 const pageBg = "#f7f3f0";
 
 const levels = [
@@ -108,7 +117,8 @@ function habitFromStorage(habit) {
   };
 }
 
-function loadHabits(username) {
+// Habits saved in the browser before the backend existed.
+function loadLegacyHabits(username) {
   const raw = localStorage.getItem(storageKey(username));
   if (raw === null) {
     return [];
@@ -127,8 +137,62 @@ function loadHabits(username) {
   }
 }
 
-function saveHabits(username, list) {
-  localStorage.setItem(storageKey(username), JSON.stringify(list));
+function clearLegacyHabits(username) {
+  localStorage.removeItem(storageKey(username));
+}
+
+function habitFromApi(habit) {
+  return habitFromStorage({ ...habit, id: habit.habitId });
+}
+
+function habitBody(habit) {
+  return {
+    habitId: habit.id,
+    name: habit.name,
+    cue: habit.cue,
+    twoMinute: habit.twoMinute,
+    identity: habit.identity,
+    checks: habit.checks,
+  };
+}
+
+function newHabitId() {
+  return String(Date.now());
+}
+
+async function apiGetHabits() {
+  const data = await apiRequest("/habits", {}, "Could not load habits");
+  if (Array.isArray(data) === false) {
+    return [];
+  }
+  // Newest first, matching how new habits are added to the top of the list.
+  return data
+    .map(habitFromApi)
+    .sort((a, b) => b.id.localeCompare(a.id, undefined, { numeric: true }));
+}
+
+function apiCreateHabit(habit) {
+  return apiRequest(
+    "/habits",
+    { method: "POST", body: JSON.stringify(habitBody(habit)) },
+    "Could not create habit",
+  );
+}
+
+function apiDeleteHabit(id) {
+  return apiRequest(
+    `/habits/${encodeURIComponent(id)}`,
+    { method: "DELETE" },
+    "Could not delete habit",
+  );
+}
+
+function apiSetCheck(id, key, done) {
+  return apiRequest(
+    `/habits/${encodeURIComponent(id)}/checks/${key}`,
+    { method: "PATCH", body: JSON.stringify({ done }) },
+    "Could not save check-in",
+  );
 }
 
 function streakCount(checks) {
@@ -289,14 +353,8 @@ function comebackCountFor(habits) {
   return total;
 }
 
-function currentUsername() {
-  if (keycloak.tokenParsed === undefined) {
-    return "";
-  }
-  if (keycloak.tokenParsed === null) {
-    return "";
-  }
-  return textOrBlank(keycloak.tokenParsed.preferred_username);
+function currentUsername(user) {
+  return usernameFromUser(user);
 }
 
 function levelHint(level, bestStreak) {
@@ -312,14 +370,14 @@ function todayScore(doneToday, habits) {
 
 function todayHeaderBackground(key, today) {
   if (key === today) {
-    return "#efe4dc";
+    return "#fed7aa";
   }
   return undefined;
 }
 
 function todayCellBackground(key, today) {
   if (key === today) {
-    return "#fbf7f4";
+    return "#fff7ed";
   }
   return undefined;
 }
@@ -364,7 +422,7 @@ function dayButtonBackground(done, missed) {
 
 function dayButtonText(done, missed) {
   if (done === true) {
-    return "ok";
+    return "\u2713";
   }
   if (missed === true) {
     return "x";
@@ -413,8 +471,15 @@ const fieldStyle = {
 };
 
 export default function HabitTracker() {
-  const username = currentUsername();
-  const [habits, setHabits] = useState(() => loadHabits(username));
+  const auth = useAuth();
+  const username = currentUsername(auth.user);
+  const cacheKey = `habits:${username}`;
+  const [habits, setHabits] = useState(() => peekCache(cacheKey) ?? []);
+  // Habits seen on an earlier visit show straight away while fresh ones load.
+  const [loading, setLoading] = useState(() => peekCache(cacheKey) === undefined);
+  // True once `habits` reflects the server (fetched now or cached earlier).
+  const haveServerDataRef = useRef(peekCache(cacheKey) !== undefined);
+  const [errorText, setErrorText] = useState("");
   const [weekOffset, setWeekOffset] = useState(0);
   const [draft, setDraft] = useState({
     name: "",
@@ -422,10 +487,73 @@ export default function HabitTracker() {
     twoMinute: "",
     identity: "",
   });
+  // Requests run one after another so quick clicks reach the server in order.
+  const saveChainRef = useRef(Promise.resolve());
 
-  function updateHabits(nextList) {
-    setHabits(nextList);
-    saveHabits(username, nextList);
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      try {
+        const saved = await apiGetHabits();
+        if (cancelled) {
+          return;
+        }
+        // A change still on its way to the server is not in `saved` yet, so
+        // keep what is on screen in that case.
+        if (hasPendingWrites() === false) {
+          setHabits(saved);
+          haveServerDataRef.current = true;
+        }
+        setLoading(false);
+
+        // Move habits that were only stored in this browser up to the server.
+        const savedIds = new Set(saved.map((habit) => habit.id));
+        const legacy = loadLegacyHabits(username).filter(
+          (habit) => savedIds.has(habit.id) === false,
+        );
+        if (legacy.length === 0) {
+          clearLegacyHabits(username);
+          return;
+        }
+        for (const habit of legacy) {
+          await apiCreateHabit(habit);
+        }
+        clearLegacyHabits(username);
+        if (cancelled === false) {
+          setHabits((current) => [...legacy, ...current]);
+        }
+      } catch (err) {
+        if (cancelled === false) {
+          setLoading(false);
+          setErrorText(errorMessage(err, "Could not load habits"));
+        }
+      }
+    }
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [username]);
+
+  // Keep the cached copy in step with every change made on this page.
+  useEffect(() => {
+    if (haveServerDataRef.current) {
+      putCache(cacheKey, habits);
+    }
+  }, [habits, cacheKey]);
+
+  function save(request, undo) {
+    writeStarted();
+    saveChainRef.current = saveChainRef.current
+      .then(request)
+      .then(() => setErrorText(""))
+      .catch((err) => {
+        undo();
+        setErrorText(errorMessage(err, "Could not save changes"));
+      })
+      .finally(writeFinished);
   }
 
   function addHabit() {
@@ -434,44 +562,61 @@ export default function HabitTracker() {
       return;
     }
     const habit = habitFromStorage({
-      id: String(Date.now()),
+      id: newHabitId(),
       name,
       cue: draft.cue.trim(),
       twoMinute: draft.twoMinute.trim(),
       identity: draft.identity.trim(),
       checks: {},
     });
-    updateHabits([habit, ...habits]);
+    setHabits((current) => [habit, ...current]);
     setDraft({ name: "", cue: "", twoMinute: "", identity: "" });
+    save(
+      () => apiCreateHabit(habit),
+      () => setHabits((current) => current.filter((h) => h.id !== habit.id)),
+    );
   }
 
   function deleteHabit(id) {
-    const remaining = [];
-    for (const habit of habits) {
-      if (habit.id === id) {
-        continue;
-      }
-      remaining.push(habit);
+    const removed = habits.find((habit) => habit.id === id);
+    if (removed === undefined) {
+      return;
     }
-    updateHabits(remaining);
+    setHabits((current) => current.filter((habit) => habit.id !== id));
+    save(
+      () => apiDeleteHabit(id),
+      () => setHabits((current) => [removed, ...current]),
+    );
+  }
+
+  function setCheck(id, key, done) {
+    setHabits((current) =>
+      current.map((habit) => {
+        if (habit.id !== id) {
+          return habit;
+        }
+        const checks = { ...habit.checks };
+        if (done) {
+          checks[key] = true;
+        } else {
+          delete checks[key];
+        }
+        return { ...habit, checks };
+      }),
+    );
   }
 
   function toggleDay(id, key) {
-    const nextHabits = [];
-    for (const habit of habits) {
-      if (habit.id === id) {
-        const checks = { ...habit.checks };
-        if (checks[key] === true) {
-          delete checks[key];
-        } else {
-          checks[key] = true;
-        }
-        nextHabits.push({ ...habit, checks });
-      } else {
-        nextHabits.push(habit);
-      }
+    const habit = habits.find((item) => item.id === id);
+    if (habit === undefined) {
+      return;
     }
-    updateHabits(nextHabits);
+    const done = habit.checks[key] !== true;
+    setCheck(id, key, done);
+    save(
+      () => apiSetCheck(id, key, done),
+      () => setCheck(id, key, done === false),
+    );
   }
 
   const weekStart = startOfWeek(weekOffset);
@@ -492,7 +637,7 @@ export default function HabitTracker() {
           colSpan={13}
           style={{ ...bodyCell, textAlign: "center", color: "#9ca3af" }}
         >
-          Add a small habit you can finish in two minutes.
+          {loading ? "Loading habits..." : "Add a small habit you can finish in two minutes."}
         </Table.Cell>
       </Table.Row>
     );
@@ -603,6 +748,11 @@ export default function HabitTracker() {
 
   return (
     <Box background={pageBg}>
+      {errorText === "" ? null : (
+        <Box color="#b42318" fontSize="sm" marginBottom="0.75rem">
+          {errorText}
+        </Box>
+      )}
       <Flex gap="0.75rem" wrap="wrap" marginBottom="0.9rem">
         <ScoreCard
           label="Identity level"
@@ -680,7 +830,7 @@ export default function HabitTracker() {
             color="white"
             fontSize="sm"
             fontWeight="700"
-            _hover={{ background: "#6f2408" }}
+            _hover={{ background: "#9a3412" }}
             onClick={addHabit}
           >
             Add habit

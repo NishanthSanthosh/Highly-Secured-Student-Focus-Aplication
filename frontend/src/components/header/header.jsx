@@ -1,47 +1,104 @@
 import { Box, Flex } from "@chakra-ui/react";
 import { useLocation } from "react-router-dom";
-import keycloak from "@/auth/keycloak";
+import { useAuth } from "react-oidc-context";
+import { usernameFromUser } from "@/auth/cognito";
+import { initialFromUsername, theme } from "@/theme";
 
-const pageTitles = {
-  "/": "Dashboard",
-  "/taskmanager": "Task Manager",
-  "/budgetmanager": "Budget Manager",
-  "/jobtracker": "Job Tracker",
-  "/coder": "Coding Editor",
-  "/habittracker": "Habit Tracker",
-  "/habitTracker": "Habit Tracker",
+const pageMeta = {
+  "/": {
+    title: "Home",
+    subtitle: "Your student workspace at a glance",
+  },
+  "/taskmanager": {
+    title: "Tasks",
+    subtitle: "Plan sprints, track status, and run focus sessions",
+  },
+  "/budgetmanager": {
+    title: "Budget",
+    subtitle: "Keep semester spending visible",
+  },
+  "/jobtracker": {
+    title: "Jobs",
+    subtitle: "Follow applications from saved to offer",
+  },
+  "/coder": {
+    title: "Editor",
+    subtitle: "Practice problems and run your code",
+  },
+  "/habittracker": {
+    title: "Habits",
+    subtitle: "Build streaks one small check at a time",
+  },
+  "/habitTracker": {
+    title: "Habits",
+    subtitle: "Build streaks one small check at a time",
+  },
 };
 
 export default function Header() {
   const location = useLocation();
-  let title = pageTitles[location.pathname];
-  if (title === undefined) {
-    title = "Student Focus";
+  const auth = useAuth();
+  let meta = pageMeta[location.pathname];
+  if (meta === undefined) {
+    meta = {
+      title: "Student Focus",
+      subtitle: "Stay organized through the term",
+    };
   }
 
-  let username = "";
-  if (keycloak.tokenParsed !== undefined) {
-    if (keycloak.tokenParsed !== null) {
-      username = keycloak.tokenParsed.preferred_username;
-    }
-  }
+  const username = usernameFromUser(auth.user);
+  const initial = initialFromUsername(username);
 
   return (
     <Flex
       as="header"
       align="center"
       justify="space-between"
-      height="64px"
-      padding="0 1.5rem"
-      background="white"
-      borderBottom="1px solid #efe4dc"
+      minHeight="76px"
+      padding="0.9rem 1.75rem"
+      background={theme.card}
+      borderBottom={"1px solid " + theme.line}
     >
-      <Box fontWeight="bold" fontSize="lg">
-        {title}
+      <Box>
+        <Box fontWeight="700" fontSize="18px" color={theme.text}>
+          {meta.title}
+        </Box>
+        <Box fontSize="13px" color={theme.muted} marginTop="2px">
+          {meta.subtitle}
+        </Box>
       </Box>
-      <Box fontSize="sm" color="gray.600">
-        {username}
-      </Box>
+      <Flex
+        align="center"
+        gap="0.7rem"
+        background={theme.brandSoft}
+        padding="0.35rem 0.7rem 0.35rem 0.35rem"
+        borderRadius="999px"
+      >
+        <Flex
+          width="32px"
+          height="32px"
+          borderRadius="999px"
+          background={theme.brand}
+          color="white"
+          align="center"
+          justify="center"
+          fontSize="13px"
+          fontWeight="700"
+        >
+          {initial}
+        </Flex>
+        <Box
+          display={{ base: "none", sm: "block" }}
+          fontSize="13px"
+          color={theme.text}
+          maxWidth="220px"
+          overflow="hidden"
+          textOverflow="ellipsis"
+          whiteSpace="nowrap"
+        >
+          {username}
+        </Box>
+      </Flex>
     </Flex>
   );
 }
