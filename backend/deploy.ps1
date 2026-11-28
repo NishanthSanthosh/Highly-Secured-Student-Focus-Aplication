@@ -265,4 +265,18 @@ foreach ($service in $Services) {
   }
 }
 
+$origins = @($AllowedOrigin -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+$corsFile = Join-Path $temp 'api-cors.json'
+$corsConfig = @{
+  AllowOrigins = $origins
+  AllowMethods = @('GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS')
+  AllowHeaders = @('authorization', 'content-type')
+  MaxAge       = 86400
+}
+Set-Content -Encoding ascii $corsFile ($corsConfig | ConvertTo-Json -Depth 4 -Compress)
+Invoke-Aws apigatewayv2 update-api --api-id $ApiId --region $Region `
+  --cors-configuration "file://$($corsFile -replace '\\','/')" `
+  --query 'CorsConfiguration.AllowOrigins' --output json | Out-Null
+Write-Host "API CORS origins: $($origins -join ', ')"
+
 Write-Host "`nDone."

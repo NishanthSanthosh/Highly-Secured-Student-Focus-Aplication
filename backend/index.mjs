@@ -10,12 +10,12 @@ import { marshall, unmarshall } from "@aws-sdk/util-dynamodb";
 
 const client = new DynamoDBClient({});
 const TABLE = "student-focus-tasks";
-const headers = {
-  "Content-Type": "application/json",
-  "Access-Control-Allow-Origin": "http://localhost:5173",
-  "Access-Control-Allow-Headers": "Content-Type,Authorization",
-  "Access-Control-Allow-Methods": "GET,POST,PATCH,DELETE,OPTIONS"
-};
+const ALLOWED_ORIGINS = [
+  "https://d2sk3iibuoqex8.cloudfront.net",
+  "http://localhost:5173"
+];
+
+let requestOrigin = ALLOWED_ORIGINS[0];
 
 const TASK_FIELDS = [
 "title",
@@ -27,8 +27,26 @@ const TASK_FIELDS = [
 "minutes",
 "pomodoros"];
 
+function pickOrigin(event) {
+  const headersIn = event && event.headers ? event.headers : {};
+  const origin = headersIn.origin || headersIn.Origin || "";
+  if (ALLOWED_ORIGINS.includes(origin)) {
+    return origin;
+  }
+  return ALLOWED_ORIGINS[0];
+}
+
 function json(statusCode, body) {
-  return { statusCode, headers, body: JSON.stringify(body) };
+  return {
+    statusCode,
+    headers: {
+      "Content-Type": "application/json",
+      "Access-Control-Allow-Origin": requestOrigin,
+      "Access-Control-Allow-Headers": "Content-Type,Authorization",
+      "Access-Control-Allow-Methods": "GET,POST,PATCH,DELETE,OPTIONS"
+    },
+    body: JSON.stringify(body)
+  };
 }
 
 const COGNITO_ISSUER =
@@ -293,6 +311,7 @@ function requestBody(event) {
 }
 
 export const handler = async (event) => {
+  requestOrigin = pickOrigin(event);
   const method = requestMethod(event);
 
   if (method === "OPTIONS") {

@@ -14,17 +14,33 @@ export function requiredEnv(name) {
 
 const COGNITO_ISSUER = requiredEnv("COGNITO_ISSUER");
 const COGNITO_CLIENT_ID = requiredEnv("COGNITO_CLIENT_ID");
-const ALLOWED_ORIGIN = requiredEnv("ALLOWED_ORIGIN");
+const ALLOWED_ORIGINS = requiredEnv("ALLOWED_ORIGIN")
+  .split(",")
+  .map((value) => value.trim())
+  .filter((value) => value !== "");
 
-const headers = {
-  "Content-Type": "application/json",
-  "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
-  "Access-Control-Allow-Headers": "Content-Type,Authorization",
-  "Access-Control-Allow-Methods": "GET,POST,PATCH,DELETE,OPTIONS"
-};
+let requestOrigin = ALLOWED_ORIGINS[0];
+
+function pickOrigin(event) {
+  const headersIn = event && event.headers ? event.headers : {};
+  const origin = headersIn.origin || headersIn.Origin || "";
+  if (ALLOWED_ORIGINS.includes(origin)) {
+    return origin;
+  }
+  return ALLOWED_ORIGINS[0];
+}
+
+function responseHeaders() {
+  return {
+    "Content-Type": "application/json",
+    "Access-Control-Allow-Origin": requestOrigin,
+    "Access-Control-Allow-Headers": "Content-Type,Authorization",
+    "Access-Control-Allow-Methods": "GET,POST,PATCH,DELETE,OPTIONS"
+  };
+}
 
 export function json(statusCode, body) {
-  return { statusCode, headers, body: JSON.stringify(body) };
+  return { statusCode, headers: responseHeaders(), body: JSON.stringify(body) };
 }
 
 export function text(value) {
@@ -95,6 +111,7 @@ function requestPath(event) {
 
 export function createHandler(handle) {
   return async (event) => {
+    requestOrigin = pickOrigin(event);
     const method = requestMethod(event);
     if (method === "OPTIONS") {
       return json(200, {});
