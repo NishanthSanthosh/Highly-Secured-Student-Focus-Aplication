@@ -4,8 +4,8 @@ import {
   PutItemCommand,
   QueryCommand,
   UpdateItemCommand,
-  DeleteItemCommand,
-} from "@aws-sdk/client-dynamodb";
+  DeleteItemCommand } from
+"@aws-sdk/client-dynamodb";
 import { marshall, unmarshall } from "@aws-sdk/util-dynamodb";
 
 const client = new DynamoDBClient({});
@@ -14,26 +14,25 @@ const headers = {
   "Content-Type": "application/json",
   "Access-Control-Allow-Origin": "http://localhost:5173",
   "Access-Control-Allow-Headers": "Content-Type,Authorization",
-  "Access-Control-Allow-Methods": "GET,POST,PATCH,DELETE,OPTIONS",
+  "Access-Control-Allow-Methods": "GET,POST,PATCH,DELETE,OPTIONS"
 };
 
 const TASK_FIELDS = [
-  "title",
-  "status",
-  "sprint",
-  "priority",
-  "dueDate",
-  "weekStart",
-  "minutes",
-  "pomodoros",
-];
+"title",
+"status",
+"sprint",
+"priority",
+"dueDate",
+"weekStart",
+"minutes",
+"pomodoros"];
 
 function json(statusCode, body) {
   return { statusCode, headers, body: JSON.stringify(body) };
 }
 
 const COGNITO_ISSUER =
-  "https://cognito-idp.us-east-1.amazonaws.com/us-east-1_pu46xIWnw";
+"https://cognito-idp.us-east-1.amazonaws.com/us-east-1_pu46xIWnw";
 const COGNITO_CLIENT_ID = "3pd3ee8p7q31hrf9r8nef1m3h8";
 const JWKS_URL = COGNITO_ISSUER + "/.well-known/jwks.json";
 
@@ -80,8 +79,8 @@ function getToken(event) {
 
 function decodePart(part) {
   const padded =
-    part.replace(/-/g, "+").replace(/_/g, "/") +
-    "===".slice((part.length + 3) % 4);
+  part.replace(/-/g, "+").replace(/_/g, "/") +
+  "===".slice((part.length + 3) % 4);
   return Buffer.from(padded, "base64");
 }
 
@@ -125,7 +124,7 @@ function findKey(keys, kid) {
 function pemFromJwk(jwk) {
   const key = crypto.createPublicKey({
     key: jwk,
-    format: "jwk",
+    format: "jwk"
   });
   return key.export({ type: "spki", format: "pem" });
 }
@@ -215,7 +214,7 @@ async function verifyJwt(token) {
     "RSA-SHA256",
     Buffer.from(`${h}.${p}`),
     pem,
-    decodePart(s),
+    decodePart(s)
   );
   if (ok === false) {
     throw new Error("bad signature");
@@ -321,8 +320,8 @@ export const handler = async (event) => {
       new QueryCommand({
         TableName: TABLE,
         KeyConditionExpression: "userId = :u",
-        ExpressionAttributeValues: marshall({ ":u": userId }),
-      }),
+        ExpressionAttributeValues: marshall({ ":u": userId })
+      })
     );
     let savedItems = result.Items;
     if (savedItems === undefined) {
@@ -386,7 +385,7 @@ export const handler = async (event) => {
       dueDate: textOrBlank(body.dueDate),
       weekStart: textOrBlank(body.weekStart),
       minutes: numberOr(body.minutes, 25),
-      pomodoros: numberOr(body.pomodoros, 0),
+      pomodoros: numberOr(body.pomodoros, 0)
     };
     try {
       await client.send(
@@ -394,8 +393,8 @@ export const handler = async (event) => {
           TableName: TABLE,
           Item: marshall(item),
           ConditionExpression:
-            "attribute_not_exists(userId) AND attribute_not_exists(taskId)",
-        }),
+          "attribute_not_exists(userId) AND attribute_not_exists(taskId)"
+        })
       );
     } catch (err) {
       if (err.name !== "ConditionalCheckFailedException") {
@@ -432,11 +431,11 @@ export const handler = async (event) => {
           TableName: TABLE,
           Key: marshall({ userId, taskId }),
           ConditionExpression:
-            "attribute_exists(userId) AND attribute_exists(taskId)",
+          "attribute_exists(userId) AND attribute_exists(taskId)",
           UpdateExpression: "SET " + sets.join(", "),
           ExpressionAttributeNames: names,
-          ExpressionAttributeValues: marshall(values),
-        }),
+          ExpressionAttributeValues: marshall(values)
+        })
       );
     } catch (err) {
       if (err.name !== "ConditionalCheckFailedException") {
@@ -483,9 +482,9 @@ export const handler = async (event) => {
             dueDate: textOrBlank(fields.dueDate),
             weekStart: textOrBlank(fields.weekStart),
             minutes: numberOr(fields.minutes, 25),
-            pomodoros: numberOr(fields.pomodoros, 0),
-          }),
-        }),
+            pomodoros: numberOr(fields.pomodoros, 0)
+          })
+        })
       );
     }
     return json(200, { userId, taskId, ...fields });
@@ -501,8 +500,8 @@ export const handler = async (event) => {
     await client.send(
       new DeleteItemCommand({
         TableName: TABLE,
-        Key: marshall({ userId, taskId }),
-      }),
+        Key: marshall({ userId, taskId })
+      })
     );
     return json(200, { deleted: taskId });
   }

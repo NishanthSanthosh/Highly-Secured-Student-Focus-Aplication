@@ -8,7 +8,7 @@ function load(env) {
   return spawnSync(
     process.execPath,
     ["--input-type=module", "-e", `await import(${JSON.stringify(common)})`],
-    { env: { PATH: process.env.PATH, ...env }, encoding: "utf8" },
+    { env: { PATH: process.env.PATH, ...env }, encoding: "utf8" }
   );
 }
 
@@ -22,7 +22,7 @@ test("a Lambda with all its settings starts", () => {
   const result = load({
     COGNITO_ISSUER: "https://example.com/pool",
     COGNITO_CLIENT_ID: "client",
-    ALLOWED_ORIGIN: "http://localhost:5173",
+    ALLOWED_ORIGIN: "http://localhost:5173"
   });
   assert.equal(result.status, 0, result.stderr);
 });

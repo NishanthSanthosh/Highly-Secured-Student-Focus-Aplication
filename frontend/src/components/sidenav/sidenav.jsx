@@ -36,35 +36,11 @@ export default function SideNav() {
       position="sticky"
       top="0"
     >
-      <Flex
-        align="center"
-        gap="0.75rem"
-        padding="0.35rem 0.45rem 1rem"
-        justify={{ base: "center", md: "flex-start" }}
-      >
-        <Flex
-          width="36px"
-          height="36px"
-          borderRadius="10px"
-          background={theme.brand}
-          color="white"
-          align="center"
-          justify="center"
-          fontWeight="700"
-          fontSize="13px"
-          flexShrink="0"
-        >
-          SF
-        </Flex>
-        <Box display={{ base: "none", md: "block" }}>
-          <Box fontWeight="700" fontSize="15px" color={theme.text}>
-            Student Focus
-          </Box>
-          <Box fontSize="12px" color={theme.muted}>
-            Workspace
-          </Box>
+      <Box padding="0.35rem 0.45rem 1rem">
+        <Box fontWeight="700" fontSize="15px" color={theme.text}>
+          Student Focus App
         </Box>
-      </Flex>
+      </Box>
 
       <Flex direction="column" gap="0.2rem">
         {navItems.map((item) => {

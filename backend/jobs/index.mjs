@@ -2,16 +2,16 @@ import {
   PutItemCommand,
   QueryCommand,
   UpdateItemCommand,
-  DeleteItemCommand,
-} from "@aws-sdk/client-dynamodb";
+  DeleteItemCommand } from
+"@aws-sdk/client-dynamodb";
 import { marshall, unmarshall } from "@aws-sdk/util-dynamodb";
 import {
   createHandler,
   db,
   isConditionFailure,
   json,
-  text,
-} from "../shared/common.mjs";
+  text } from
+"../shared/common.mjs";
 
 const TABLE = "student-focus-jobs";
 const STATUSES = ["saved", "applied", "interview", "offer", "rejected"];
@@ -19,7 +19,6 @@ const JOB_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_LENGTH = { company: 200, role: 200, link: 2000 };
 const TEXT_FIELDS = ["company", "role", "link"];
 
-// Returns the cleaned fields that were sent, or a message if one is invalid.
 function cleanFields(body) {
   const fields = {};
   for (const key of TEXT_FIELDS) {
@@ -45,8 +44,8 @@ async function listJobs(userId) {
     new QueryCommand({
       TableName: TABLE,
       KeyConditionExpression: "userId = :u",
-      ExpressionAttributeValues: marshall({ ":u": userId }),
-    }),
+      ExpressionAttributeValues: marshall({ ":u": userId })
+    })
   );
   return json(200, (result.Items || []).map((item) => unmarshall(item)));
 }
@@ -72,7 +71,7 @@ async function createJob(userId, body) {
     role: "",
     link: "",
     status: "saved",
-    ...fields,
+    ...fields
   };
 
   try {
@@ -81,8 +80,8 @@ async function createJob(userId, body) {
         TableName: TABLE,
         Item: marshall(job),
         ConditionExpression:
-          "attribute_not_exists(userId) AND attribute_not_exists(jobId)",
-      }),
+        "attribute_not_exists(userId) AND attribute_not_exists(jobId)"
+      })
     );
   } catch (err) {
     if (isConditionFailure(err)) {
@@ -117,11 +116,11 @@ async function updateJob(userId, jobId, body) {
         TableName: TABLE,
         Key: marshall({ userId, jobId }),
         ConditionExpression:
-          "attribute_exists(userId) AND attribute_exists(jobId)",
+        "attribute_exists(userId) AND attribute_exists(jobId)",
         UpdateExpression: "SET " + sets.join(", "),
         ExpressionAttributeNames: names,
-        ExpressionAttributeValues: marshall(values),
-      }),
+        ExpressionAttributeValues: marshall(values)
+      })
     );
   } catch (err) {
     if (isConditionFailure(err)) {
@@ -136,8 +135,8 @@ async function deleteJob(userId, jobId) {
   await db.send(
     new DeleteItemCommand({
       TableName: TABLE,
-      Key: marshall({ userId, jobId }),
-    }),
+      Key: marshall({ userId, jobId })
+    })
   );
   return json(200, { deleted: jobId });
 }

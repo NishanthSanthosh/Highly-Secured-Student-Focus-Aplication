@@ -1,4 +1,4 @@
-﻿// Checks the problem data file that gets loaded into the database.
+
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -26,7 +26,7 @@ test("a problem with a mistake is rejected with a clear message", () => {
     sampleCount: 1,
     tests: [{ args: [1], expected: 1 }],
     approach: ["Think about it."],
-    awsNotes: ["Not related to AWS."],
+    awsNotes: ["Not related to AWS."]
   };
   checkProblem(good);
   assert.throws(() => checkProblem({ ...good, approach: [] }), /approach/);

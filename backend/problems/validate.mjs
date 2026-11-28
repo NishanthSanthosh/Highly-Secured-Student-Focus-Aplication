@@ -1,5 +1,4 @@
-// Checks for the problems in data/problems.json, used by the seed script and
-// the tests so a mistake in the file is caught before it reaches the database.
+
 
 import { readFile } from "fs/promises";
 
@@ -15,7 +14,7 @@ export function checkProblem(problem) {
 
   need(
     /^[a-z0-9-]{1,100}$/.test(problem.problemId),
-    "problemId must be lowercase letters, numbers and dashes",
+    "problemId must be lowercase letters, numbers and dashes"
   );
   need(Number.isInteger(problem.order), "order must be a whole number");
   need(typeof problem.title === "string" && problem.title !== "", "title is required");
@@ -23,30 +22,30 @@ export function checkProblem(problem) {
   need(Array.isArray(problem.tags), "tags must be a list");
   need(
     Array.isArray(problem.description) && problem.description.length > 0,
-    "description must be a list of paragraphs",
+    "description must be a list of paragraphs"
   );
   need(Array.isArray(problem.examples), "examples must be a list");
   need(Array.isArray(problem.constraints), "constraints must be a list");
   need(typeof problem.functionName === "string", "functionName is required");
   need(
     typeof problem.starterCode === "string" &&
-      problem.starterCode.includes(`function ${problem.functionName}(`),
-    "starterCode must define the function named in functionName",
+    problem.starterCode.includes(`function ${problem.functionName}(`),
+    "starterCode must define the function named in functionName"
   );
   need(Array.isArray(problem.tests) && problem.tests.length > 0, "tests must be a non-empty list");
   need(
     Number.isInteger(problem.sampleCount) &&
-      problem.sampleCount >= 1 &&
-      problem.sampleCount <= problem.tests.length,
-    "sampleCount must be between 1 and the number of tests",
+    problem.sampleCount >= 1 &&
+    problem.sampleCount <= problem.tests.length,
+    "sampleCount must be between 1 and the number of tests"
   );
-  // Notes for the AI tutor only; they are never sent to students.
+
   for (const field of ["approach", "awsNotes"]) {
     need(
       Array.isArray(problem[field]) &&
-        problem[field].length > 0 &&
-        problem[field].every((line) => typeof line === "string" && line !== ""),
-      `${field} must be a non-empty list of text lines`,
+      problem[field].length > 0 &&
+      problem[field].every((line) => typeof line === "string" && line !== ""),
+      `${field} must be a non-empty list of text lines`
     );
   }
   for (const test of problem.tests) {

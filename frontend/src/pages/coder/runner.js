@@ -1,5 +1,4 @@
-// Runs a student's solution against a problem's test cases in a web worker
-// and reports the result the way an online judge would.
+
 
 const CASE_TIMEOUT_MS = 3000;
 const STARTUP_GRACE_MS = 3000;
@@ -11,7 +10,6 @@ export function formatValue(value) {
   return JSON.stringify(value);
 }
 
-// Problems marked orderMatters: false accept the answer list in any order.
 function canonical(problem, value) {
   if (problem.orderMatters === false && Array.isArray(value)) {
     const sorted = [...value].sort((a, b) => {
@@ -51,7 +49,7 @@ function emptyCases(tests) {
     output: "",
     logs: [],
     ms: 0,
-    message: "",
+    message: ""
   }));
 }
 
@@ -76,7 +74,7 @@ function summarize(cases, compileMessage) {
     const names = {
       failed: "Wrong Answer",
       error: "Runtime Error",
-      timeout: "Time Limit Exceeded",
+      timeout: "Time Limit Exceeded"
     };
     status = names[firstProblem.status];
   }
@@ -88,7 +86,7 @@ function summarize(cases, compileMessage) {
     passed,
     total,
     ms,
-    failedCase: firstProblem,
+    failedCase: firstProblem
   };
 }
 
@@ -96,7 +94,7 @@ export function runTests({ code, problem, tests, stopOnFail }) {
   return new Promise((resolve) => {
     const cases = emptyCases(tests);
     const worker = new Worker(new URL("./runner.worker.js", import.meta.url), {
-      type: "module",
+      type: "module"
     });
 
     let current = 0;
@@ -176,7 +174,7 @@ export function runTests({ code, problem, tests, stopOnFail }) {
     worker.postMessage({
       code,
       functionName: problem.functionName,
-      tests: tests.map((test) => ({ args: test.args })),
+      tests: tests.map((test) => ({ args: test.args }))
     });
   });
 }

@@ -1,15 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Box, Button, Flex, Input, Table } from "@chakra-ui/react";
 import { useAuth } from "react-oidc-context";
 import { usernameFromUser } from "@/auth/cognito";
 import { apiRequest, errorMessage } from "@/api/client";
-import {
-  hasPendingWrites,
-  peekCache,
-  putCache,
-  writeFinished,
-  writeStarted,
-} from "@/api/cache";
+import { peekCache, putCache } from "@/api/cache";
 
 const brand = "#c2410c";
 const brandSoft = "#ffedd5";
@@ -17,11 +11,10 @@ const brandLine = "#fed7aa";
 const pageBg = "#f7f3f0";
 
 const levels = [
-  { name: "Beginner", min: 0 },
-  { name: "Intermediate", min: 21 },
-  { name: "Advanced", min: 40 },
-  { name: "Pro", min: 90 },
-];
+{ name: "Beginner", min: 0 },
+{ name: "Intermediate", min: 21 },
+{ name: "Advanced", min: 40 },
+{ name: "Pro", min: 90 }];
 
 function storageKey(username) {
   let owner = username;
@@ -102,8 +95,10 @@ function todayKey() {
 function habitFromStorage(habit) {
   const checks = {};
   const savedChecks = objectOrEmpty(habit.checks);
-  for (const [key, done] of Object.entries(savedChecks)) {
-    if (done) {
+  const checkKeys = Object.keys(savedChecks);
+  for (let i = 0; i < checkKeys.length; i++) {
+    const key = checkKeys[i];
+    if (savedChecks[key]) {
       checks[key] = true;
     }
   }
@@ -113,11 +108,10 @@ function habitFromStorage(habit) {
     cue: textOrBlank(habit.cue),
     twoMinute: textOrBlank(habit.twoMinute),
     identity: textOrBlank(habit.identity),
-    checks,
+    checks
   };
 }
 
-// Habits saved in the browser before the backend existed.
 function loadLegacyHabits(username) {
   const raw = localStorage.getItem(storageKey(username));
   if (raw === null) {
@@ -152,7 +146,7 @@ function habitBody(habit) {
     cue: habit.cue,
     twoMinute: habit.twoMinute,
     identity: habit.identity,
-    checks: habit.checks,
+    checks: habit.checks
   };
 }
 
@@ -165,17 +159,17 @@ async function apiGetHabits() {
   if (Array.isArray(data) === false) {
     return [];
   }
-  // Newest first, matching how new habits are added to the top of the list.
-  return data
-    .map(habitFromApi)
-    .sort((a, b) => b.id.localeCompare(a.id, undefined, { numeric: true }));
+
+  return data.
+  map(habitFromApi).
+  sort((a, b) => b.id.localeCompare(a.id, undefined, { numeric: true }));
 }
 
 function apiCreateHabit(habit) {
   return apiRequest(
     "/habits",
     { method: "POST", body: JSON.stringify(habitBody(habit)) },
-    "Could not create habit",
+    "Could not create habit"
   );
 }
 
@@ -183,7 +177,7 @@ function apiDeleteHabit(id) {
   return apiRequest(
     `/habits/${encodeURIComponent(id)}`,
     { method: "DELETE" },
-    "Could not delete habit",
+    "Could not delete habit"
   );
 }
 
@@ -191,7 +185,7 @@ function apiSetCheck(id, key, done) {
   return apiRequest(
     `/habits/${encodeURIComponent(id)}/checks/${key}`,
     { method: "PATCH", body: JSON.stringify({ done }) },
-    "Could not save check-in",
+    "Could not save check-in"
   );
 }
 
@@ -437,8 +431,8 @@ function warningBox(warn) {
   return (
     <Box fontSize="11px" color={brand} marginTop="0.2rem">
       Never miss twice. Do the 2-minute version.
-    </Box>
-  );
+    </Box>);
+
 }
 
 const headerCell = {
@@ -450,14 +444,14 @@ const headerCell = {
   color: "#4b5563",
   padding: "0.7rem 0.65rem",
   borderBottom: `1px solid ${brandLine}`,
-  whiteSpace: "nowrap",
+  whiteSpace: "nowrap"
 };
 
 const bodyCell = {
   padding: "0.65rem",
   borderBottom: `1px solid ${brandLine}`,
   verticalAlign: "middle",
-  fontSize: "14px",
+  fontSize: "14px"
 };
 
 const fieldStyle = {
@@ -467,18 +461,20 @@ const fieldStyle = {
   border: `1px solid ${brandLine}`,
   background: "white",
   fontSize: "13px",
-  outline: "none",
+  outline: "none"
 };
 
 export default function HabitTracker() {
   const auth = useAuth();
   const username = currentUsername(auth.user);
   const cacheKey = `habits:${username}`;
-  const [habits, setHabits] = useState(() => peekCache(cacheKey) ?? []);
-  // Habits seen on an earlier visit show straight away while fresh ones load.
-  const [loading, setLoading] = useState(() => peekCache(cacheKey) === undefined);
-  // True once `habits` reflects the server (fetched now or cached earlier).
-  const haveServerDataRef = useRef(peekCache(cacheKey) !== undefined);
+  const cachedHabits = peekCache(cacheKey);
+
+  const [habits, setHabits] = useState(
+    cachedHabits === undefined ? [] : cachedHabits,
+  );
+  const [loading, setLoading] = useState(cachedHabits === undefined);
+  const [ready, setReady] = useState(cachedHabits !== undefined);
   const [errorText, setErrorText] = useState("");
   const [weekOffset, setWeekOffset] = useState(0);
   const [draft, setDraft] = useState({
@@ -487,8 +483,6 @@ export default function HabitTracker() {
     twoMinute: "",
     identity: "",
   });
-  // Requests run one after another so quick clicks reach the server in order.
-  const saveChainRef = useRef(Promise.resolve());
 
   useEffect(() => {
     let cancelled = false;
@@ -499,30 +493,10 @@ export default function HabitTracker() {
         if (cancelled) {
           return;
         }
-        // A change still on its way to the server is not in `saved` yet, so
-        // keep what is on screen in that case.
-        if (hasPendingWrites() === false) {
-          setHabits(saved);
-          haveServerDataRef.current = true;
-        }
+        setHabits(saved);
+        setReady(true);
         setLoading(false);
-
-        // Move habits that were only stored in this browser up to the server.
-        const savedIds = new Set(saved.map((habit) => habit.id));
-        const legacy = loadLegacyHabits(username).filter(
-          (habit) => savedIds.has(habit.id) === false,
-        );
-        if (legacy.length === 0) {
-          clearLegacyHabits(username);
-          return;
-        }
-        for (const habit of legacy) {
-          await apiCreateHabit(habit);
-        }
         clearLegacyHabits(username);
-        if (cancelled === false) {
-          setHabits((current) => [...legacy, ...current]);
-        }
       } catch (err) {
         if (cancelled === false) {
           setLoading(false);
@@ -537,91 +511,103 @@ export default function HabitTracker() {
     };
   }, [username]);
 
-  // Keep the cached copy in step with every change made on this page.
   useEffect(() => {
-    if (haveServerDataRef.current) {
+    if (ready) {
       putCache(cacheKey, habits);
     }
-  }, [habits, cacheKey]);
+  }, [habits, cacheKey, ready]);
 
-  function save(request, undo) {
-    writeStarted();
-    saveChainRef.current = saveChainRef.current
-      .then(request)
-      .then(() => setErrorText(""))
-      .catch((err) => {
-        undo();
-        setErrorText(errorMessage(err, "Could not save changes"));
-      })
-      .finally(writeFinished);
-  }
-
-  function addHabit() {
+  async function addHabit() {
     const name = draft.name.trim();
     if (name === "") {
       return;
     }
     const habit = habitFromStorage({
       id: newHabitId(),
-      name,
+      name: name,
       cue: draft.cue.trim(),
       twoMinute: draft.twoMinute.trim(),
       identity: draft.identity.trim(),
       checks: {},
     });
-    setHabits((current) => [habit, ...current]);
+    const previous = habits;
+    setHabits([habit].concat(habits));
     setDraft({ name: "", cue: "", twoMinute: "", identity: "" });
-    save(
-      () => apiCreateHabit(habit),
-      () => setHabits((current) => current.filter((h) => h.id !== habit.id)),
-    );
+
+    try {
+      await apiCreateHabit(habit);
+      setErrorText("");
+    } catch (err) {
+      setHabits(previous);
+      setErrorText(errorMessage(err, "Could not create habit"));
+    }
   }
 
-  function deleteHabit(id) {
-    const removed = habits.find((habit) => habit.id === id);
-    if (removed === undefined) {
+  async function deleteHabit(id) {
+    const previous = habits;
+    const next = [];
+    for (let i = 0; i < habits.length; i++) {
+      if (habits[i].id !== id) {
+        next.push(habits[i]);
+      }
+    }
+    setHabits(next);
+
+    try {
+      await apiDeleteHabit(id);
+      setErrorText("");
+    } catch (err) {
+      setHabits(previous);
+      setErrorText(errorMessage(err, "Could not delete habit"));
+    }
+  }
+
+  function updateCheckLocal(list, id, key, done) {
+    const next = [];
+    for (let i = 0; i < list.length; i++) {
+      const habit = list[i];
+      if (habit.id !== id) {
+        next.push(habit);
+        continue;
+      }
+      const checks = Object.assign({}, habit.checks);
+      if (done) {
+        checks[key] = true;
+      } else {
+        delete checks[key];
+      }
+      next.push(Object.assign({}, habit, { checks: checks }));
+    }
+    return next;
+  }
+
+  async function toggleDay(id, key) {
+    let habit = null;
+    for (let i = 0; i < habits.length; i++) {
+      if (habits[i].id === id) {
+        habit = habits[i];
+      }
+    }
+    if (habit === null) {
       return;
     }
-    setHabits((current) => current.filter((habit) => habit.id !== id));
-    save(
-      () => apiDeleteHabit(id),
-      () => setHabits((current) => [removed, ...current]),
-    );
-  }
 
-  function setCheck(id, key, done) {
-    setHabits((current) =>
-      current.map((habit) => {
-        if (habit.id !== id) {
-          return habit;
-        }
-        const checks = { ...habit.checks };
-        if (done) {
-          checks[key] = true;
-        } else {
-          delete checks[key];
-        }
-        return { ...habit, checks };
-      }),
-    );
-  }
-
-  function toggleDay(id, key) {
-    const habit = habits.find((item) => item.id === id);
-    if (habit === undefined) {
-      return;
-    }
     const done = habit.checks[key] !== true;
-    setCheck(id, key, done);
-    save(
-      () => apiSetCheck(id, key, done),
-      () => setCheck(id, key, done === false),
-    );
+    const previous = habits;
+    setHabits(updateCheckLocal(habits, id, key, done));
+
+    try {
+      await apiSetCheck(id, key, done);
+      setErrorText("");
+    } catch (err) {
+      setHabits(previous);
+      setErrorText(errorMessage(err, "Could not save check-in"));
+    }
   }
 
   const weekStart = startOfWeek(weekOffset);
   const days = Array.from({ length: 7 }, (_, index) =>
-    addDays(weekStart, index),
+  addDays(weekStart, index)
   );
   const today = todayKey();
   const totalPoints = totalPointsFor(habits);
@@ -635,12 +621,12 @@ export default function HabitTracker() {
       <Table.Row>
         <Table.Cell
           colSpan={13}
-          style={{ ...bodyCell, textAlign: "center", color: "#9ca3af" }}
-        >
+          style={{ ...bodyCell, textAlign: "center", color: "#9ca3af" }}>
+          
           {loading ? "Loading habits..." : "Add a small habit you can finish in two minutes."}
         </Table.Cell>
-      </Table.Row>
-    );
+      </Table.Row>);
+
   }
 
   function renderHabitRow(habit) {
@@ -673,9 +659,9 @@ export default function HabitTracker() {
               style={{
                 ...bodyCell,
                 textAlign: "center",
-                background: todayCellBackground(key, today),
-              }}
-            >
+                background: todayCellBackground(key, today)
+              }}>
+              
               <Button
                 variant="plain"
                 width="28px"
@@ -694,30 +680,30 @@ export default function HabitTracker() {
                 justifyContent="center"
                 aria-label={`${habit.name} on ${key}`}
                 aria-pressed={state.done}
-                onClick={() => toggleDay(habit.id, key)}
-              >
+                onClick={() => toggleDay(habit.id, key)}>
+                
                 {dayButtonText(state.done, state.missed)}
               </Button>
-            </Table.Cell>
-          );
+            </Table.Cell>);
+
         })}
         <Table.Cell
           style={{
             ...bodyCell,
             textAlign: "center",
             fontWeight: 700,
-            color: brand,
-          }}
-        >
+            color: brand
+          }}>
+          
           {streak}
         </Table.Cell>
         <Table.Cell
           style={{
             ...bodyCell,
             textAlign: "center",
-            fontWeight: 700,
-          }}
-        >
+            fontWeight: 700
+          }}>
+          
           {habitPoints(habit)}
         </Table.Cell>
         <Table.Cell style={{ ...bodyCell, textAlign: "center" }}>
@@ -730,13 +716,13 @@ export default function HabitTracker() {
             lineHeight="1"
             color="#9ca3af"
             aria-label="Delete habit"
-            onClick={() => deleteHabit(habit.id)}
-          >
+            onClick={() => deleteHabit(habit.id)}>
+            
             x
           </Button>
         </Table.Cell>
-      </Table.Row>
-    );
+      </Table.Row>);
+
   }
 
   function renderHabitRows() {
@@ -748,32 +734,32 @@ export default function HabitTracker() {
 
   return (
     <Box background={pageBg}>
-      {errorText === "" ? null : (
-        <Box color="#b42318" fontSize="sm" marginBottom="0.75rem">
+      {errorText === "" ? null :
+      <Box color="#b42318" fontSize="sm" marginBottom="0.75rem">
           {errorText}
         </Box>
-      )}
+      }
       <Flex gap="0.75rem" wrap="wrap" marginBottom="0.9rem">
         <ScoreCard
           label="Identity level"
           value={level.name}
-          hint="Longest streak"
-        />
+          hint="Longest streak" />
+        
         <ScoreCard
           label="Points"
           value={totalPoints}
-          hint={levelHint(level, bestStreak)}
-        />
+          hint={levelHint(level, bestStreak)} />
+        
         <ScoreCard
           label="Today"
           value={todayScore(doneToday, habits)}
-          hint="1% better"
-        />
+          hint="1% better" />
+        
         <ScoreCard
           label="Best streak"
           value={bestStreak}
-          hint={`${comebacks} comebacks`}
-        />
+          hint={`${comebacks} comebacks`} />
+        
       </Flex>
 
       <Box
@@ -781,16 +767,16 @@ export default function HabitTracker() {
         border={`1px solid ${brandLine}`}
         borderRadius="10px"
         padding="0.85rem"
-        marginBottom="0.85rem"
-      >
+        marginBottom="0.85rem">
+        
         <Box
           fontSize="12px"
           fontWeight="700"
           letterSpacing="0.04em"
           textTransform="uppercase"
           color="#4b5563"
-          marginBottom="0.55rem"
-        >
+          marginBottom="0.55rem">
+          
           New habit
         </Box>
         <Flex gap="0.5rem" wrap="wrap" align="end">
@@ -799,29 +785,29 @@ export default function HabitTracker() {
             value={draft.name}
             placeholder="Read 10 pages"
             onChange={(name) => setDraft({ ...draft, name })}
-            onEnter={addHabit}
-          />
+            onEnter={addHabit} />
+          
           <Field
             label="Cue - obvious"
             value={draft.cue}
             placeholder="After I sit at my desk"
             onChange={(cue) => setDraft({ ...draft, cue })}
-            onEnter={addHabit}
-          />
+            onEnter={addHabit} />
+          
           <Field
             label="2 minutes - easy"
             value={draft.twoMinute}
             placeholder="Open the book"
             onChange={(twoMinute) => setDraft({ ...draft, twoMinute })}
-            onEnter={addHabit}
-          />
+            onEnter={addHabit} />
+          
           <Field
             label="I am someone who"
             value={draft.identity}
             placeholder="reads every day"
             onChange={(identity) => setDraft({ ...draft, identity })}
-            onEnter={addHabit}
-          />
+            onEnter={addHabit} />
+          
           <Button
             variant="plain"
             padding="0.45rem 0.85rem"
@@ -831,8 +817,8 @@ export default function HabitTracker() {
             fontSize="sm"
             fontWeight="700"
             _hover={{ background: "#9a3412" }}
-            onClick={addHabit}
-          >
+            onClick={addHabit}>
+            
             Add habit
           </Button>
         </Flex>
@@ -845,19 +831,19 @@ export default function HabitTracker() {
           fontSize="sm"
           color={brand}
           fontWeight="700"
-          onClick={() => setWeekOffset((value) => value - 1)}
-        >
+          onClick={() => setWeekOffset((value) => value - 1)}>
+          
           Previous week
         </Button>
         <Box fontSize="sm" fontWeight="700" color="#1f2937">
           {weekStart.toLocaleDateString(undefined, {
             month: "short",
-            day: "numeric",
+            day: "numeric"
           })}
           {" - "}
           {addDays(weekStart, 6).toLocaleDateString(undefined, {
             month: "short",
-            day: "numeric",
+            day: "numeric"
           })}
         </Box>
         <Button
@@ -866,8 +852,8 @@ export default function HabitTracker() {
           fontSize="sm"
           color={brand}
           fontWeight="700"
-          onClick={() => setWeekOffset((value) => value + 1)}
-        >
+          onClick={() => setWeekOffset((value) => value + 1)}>
+          
           Next week
         </Button>
       </Flex>
@@ -876,12 +862,12 @@ export default function HabitTracker() {
         background="white"
         border={`1px solid ${brandLine}`}
         borderRadius="10px"
-        overflowX="auto"
-      >
+        overflowX="auto">
+        
         <Table.Root
           width="100%"
-          style={{ borderCollapse: "collapse", minWidth: "980px" }}
-        >
+          style={{ borderCollapse: "collapse", minWidth: "980px" }}>
+          
           <Table.Header background={brandSoft}>
             <Table.Row>
               <Table.ColumnHeader style={headerCell}>Habit</Table.ColumnHeader>
@@ -900,28 +886,28 @@ export default function HabitTracker() {
                     style={{
                       ...headerCell,
                       textAlign: "center",
-                      background: todayHeaderBackground(key, today),
-                    }}
-                  >
+                      background: todayHeaderBackground(key, today)
+                    }}>
+                    
                     {day.toLocaleDateString(undefined, { weekday: "short" })}
                     <Box
                       fontWeight="500"
                       textTransform="none"
-                      letterSpacing="0"
-                    >
+                      letterSpacing="0">
+                      
                       {day.getDate()}
                     </Box>
-                  </Table.ColumnHeader>
-                );
+                  </Table.ColumnHeader>);
+
               })}
               <Table.ColumnHeader
-                style={{ ...headerCell, textAlign: "center" }}
-              >
+                style={{ ...headerCell, textAlign: "center" }}>
+                
                 Streak
               </Table.ColumnHeader>
               <Table.ColumnHeader
-                style={{ ...headerCell, textAlign: "center" }}
-              >
+                style={{ ...headerCell, textAlign: "center" }}>
+                
                 Pts
               </Table.ColumnHeader>
               <Table.ColumnHeader style={{ ...headerCell, width: "40px" }} />
@@ -930,8 +916,8 @@ export default function HabitTracker() {
           <Table.Body>{renderHabitRows()}</Table.Body>
         </Table.Root>
       </Box>
-    </Box>
-  );
+    </Box>);
+
 }
 
 function ScoreCard({ label, value, hint }) {
@@ -942,15 +928,15 @@ function ScoreCard({ label, value, hint }) {
       background="white"
       border={`1px solid ${brandLine}`}
       borderRadius="10px"
-      padding="0.75rem 0.85rem"
-    >
+      padding="0.75rem 0.85rem">
+      
       <Box
         fontSize="11px"
         fontWeight="700"
         letterSpacing="0.04em"
         textTransform="uppercase"
-        color="#6b7280"
-      >
+        color="#6b7280">
+        
         {label}
       </Box>
       <Box fontSize="xl" fontWeight="800" color={brand} lineHeight="1.2">
@@ -959,8 +945,8 @@ function ScoreCard({ label, value, hint }) {
       <Box fontSize="12px" color="#6b7280">
         {hint}
       </Box>
-    </Box>
-  );
+    </Box>);
+
 }
 
 function Field({ label, value, placeholder, onChange, onEnter }) {
@@ -978,8 +964,8 @@ function Field({ label, value, placeholder, onChange, onEnter }) {
           if (event.key === "Enter") {
             onEnter();
           }
-        }}
-      />
-    </Box>
-  );
+        }} />
+      
+    </Box>);
+
 }

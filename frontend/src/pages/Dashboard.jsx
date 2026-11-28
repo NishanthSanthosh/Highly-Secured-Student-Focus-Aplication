@@ -35,7 +35,7 @@ const modules = [
     name: "Budget",
     path: "/budgetmanager",
     icon: FiDollarSign,
-    copy: "A simple place for tuition, rent, and weekly spend. Coming into view next.",
+    copy: "Semester categories, progress bars, and a clear view of weekly spend.",
   },
   {
     name: "Editor",

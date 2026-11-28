@@ -1,5 +1,4 @@
-// Run with: npm test (from the backend folder)
-// DynamoDB and Bedrock are replaced with fakes, so nothing here touches AWS.
+
 
 import "./env.mjs";
 import test from "node:test";
@@ -12,7 +11,7 @@ import { handler as tutor, bedrock, LIMITS } from "../tutor/index.mjs";
 import { handler as problems } from "../problems/index.mjs";
 
 const stored = JSON.parse(
-  readFileSync(new URL("../problems/data/problems.json", import.meta.url), "utf8"),
+  readFileSync(new URL("../problems/data/problems.json", import.meta.url), "utf8")
 );
 const HIDDEN = "SECRET-HIDDEN-ANSWER";
 const problem = structuredClone(stored[0]);
@@ -24,11 +23,9 @@ function claims(overrides = {}) {
     iss: process.env.COGNITO_ISSUER,
     client_id: process.env.COGNITO_CLIENT_ID,
     token_use: "access",
-    ...overrides,
+    ...overrides
   };
 }
-
-// ---------- fake DynamoDB ----------
 
 let chats;
 let counters;
@@ -47,9 +44,9 @@ db.send = async (command) => {
   const key = input.Key === undefined ? undefined : unmarshall(input.Key);
 
   if (input.TableName === "student-focus-problems") {
-    return key.problemId === problem.problemId
-      ? { Item: marshall(problem, { removeUndefinedValues: true }) }
-      : {};
+    return key.problemId === problem.problemId ?
+    { Item: marshall(problem, { removeUndefinedValues: true }) } :
+    {};
   }
 
   if (kind === "GetItemCommand") {
@@ -74,14 +71,12 @@ db.send = async (command) => {
     chats.set(`${key.userId}|${key.problemId}`, {
       ...key,
       messages: values[":m"],
-      expiresAt: values[":e"],
+      expiresAt: values[":e"]
     });
     return {};
   }
   throw new Error(`unexpected ${kind}`);
 };
-
-// ---------- fake Bedrock ----------
 
 let modelCalls;
 let modelAnswer;
@@ -108,18 +103,16 @@ function call(method, { id = problem.problemId, body, claim = claims() } = {}) {
   return tutor({
     requestContext: {
       http: { method },
-      authorizer: claim === null ? undefined : { jwt: { claims: claim } },
+      authorizer: claim === null ? undefined : { jwt: { claims: claim } }
     },
     pathParameters: { problemId: id },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: body === undefined ? undefined : JSON.stringify(body)
   });
 }
 
 function parse(response) {
   return JSON.parse(response.body);
 }
-
-// ---------- access ----------
 
 test("tutor: refuses requests without gateway claims", async () => {
   const response = await call("POST", { body: { message: "hi" }, claim: null });
@@ -140,19 +133,17 @@ test("tutor: unknown problem is 404 and costs nothing", async () => {
   assert.equal(counters.size, 0);
 });
 
-// ---------- input checks ----------
-
 test("tutor: rejects bad input before calling the model", async () => {
   const bad = [
-    {},
-    { message: "   " },
-    { message: "x".repeat(LIMITS.message + 1) },
-    { message: "hi", code: 5 },
-    { message: "hi", code: "x".repeat(LIMITS.code + 1) },
-    { message: "hi", lastRun: "failed" },
-    { message: "hi", lastRun: { status: 7 } },
-    { message: "hi", lastRun: { status: "Accepted", passed: -1 } },
-  ];
+  {},
+  { message: "   " },
+  { message: "x".repeat(LIMITS.message + 1) },
+  { message: "hi", code: 5 },
+  { message: "hi", code: "x".repeat(LIMITS.code + 1) },
+  { message: "hi", lastRun: "failed" },
+  { message: "hi", lastRun: { status: 7 } },
+  { message: "hi", lastRun: { status: "Accepted", passed: -1 } }];
+
   for (const body of bad) {
     const response = await call("POST", { body });
     assert.equal(response.statusCode, 400, JSON.stringify(body).slice(0, 80));
@@ -161,11 +152,9 @@ test("tutor: rejects bad input before calling the model", async () => {
   assert.equal(counters.size, 0);
 });
 
-// ---------- answering ----------
-
 test("tutor: answers, saves the exchange and returns the reply", async () => {
   const response = await call("POST", {
-    body: { message: "How do I start?" },
+    body: { message: "How do I start?" }
   });
   assert.equal(response.statusCode, 200);
   assert.equal(parse(response).reply.role, "assistant");
@@ -174,7 +163,7 @@ test("tutor: answers, saves the exchange and returns the reply", async () => {
   const saved = chats.get("user-1|two-sum").messages;
   assert.deepEqual(
     saved.map((m) => m.role),
-    ["user", "assistant"],
+    ["user", "assistant"]
   );
   assert.equal(saved[0].text, "How do I start?");
   assert.ok(chats.get("user-1|two-sum").expiresAt > Date.now() / 1000);
@@ -195,8 +184,8 @@ test("tutor: the student's code and latest run go to the model as untrusted cont
     body: {
       message: "why does this fail?",
       code: "function twoSum() { return []; }",
-      lastRun: { status: "Wrong Answer", passed: 1, total: 3, detail: "Expected [0,1]" },
-    },
+      lastRun: { status: "Wrong Answer", passed: 1, total: 3, detail: "Expected [0,1]" }
+    }
   });
   const turn = modelCalls[0].messages.at(-1).content[0].text;
   assert.ok(turn.includes("why does this fail?"));
@@ -251,8 +240,6 @@ test("tutor: chats are kept per student", async () => {
   assert.equal(second.messages[0].text, "theirs");
 });
 
-// ---------- limits and failures ----------
-
 test("tutor: stops after the hourly allowance without calling the model", async () => {
   for (let i = 0; i < LIMITS.perHour; i += 1) {
     const response = await call("POST", { body: { message: `q${i}` } });
@@ -266,7 +253,7 @@ test("tutor: stops after the hourly allowance without calling the model", async 
 
 test("tutor: model errors give a safe message and save nothing", async () => {
   modelError = Object.assign(new Error("secret internal detail"), {
-    name: "ThrottlingException",
+    name: "ThrottlingException"
   });
   let response = await call("POST", { body: { message: "hi" } });
   assert.equal(response.statusCode, 429);
@@ -284,8 +271,6 @@ test("tutor: model errors give a safe message and save nothing", async () => {
   assert.equal(chats.size, 0);
 });
 
-// ---------- reading and clearing ----------
-
 test("tutor: GET returns the saved chat and DELETE clears it", async () => {
   assert.deepEqual(parse(await call("GET")).messages, []);
   await call("POST", { body: { message: "hello" } });
@@ -296,15 +281,13 @@ test("tutor: GET returns the saved chat and DELETE clears it", async () => {
   assert.deepEqual(parse(await call("GET")).messages, []);
 });
 
-// ---------- the problems service keeps the tutor notes private ----------
-
 test("problems: the student-facing problem has no tutor notes", async () => {
   const response = await problems({
     requestContext: {
       http: { method: "GET" },
-      authorizer: { jwt: { claims: claims() } },
+      authorizer: { jwt: { claims: claims() } }
     },
-    pathParameters: { problemId: problem.problemId },
+    pathParameters: { problemId: problem.problemId }
   });
   assert.equal(response.statusCode, 200);
   const body = parse(response);

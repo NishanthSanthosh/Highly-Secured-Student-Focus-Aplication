@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect } from "react";
 import CodeMirror, { EditorView, Prec, keymap } from "@uiw/react-codemirror";
 import { javascript } from "@codemirror/lang-javascript";
 import { indentWithTab } from "@codemirror/commands";
@@ -25,11 +25,32 @@ const editorLook = EditorView.theme(
   { dark: true },
 );
 
-// The key bindings are created once and call whatever the latest handlers are.
-// Only one editor is on screen at a time.
-const latest = { run: () => {}, submit: () => {} };
+const latest = { run: function () {}, submit: function () {} };
 
-// Ctrl/Cmd + Enter runs the samples, Ctrl/Cmd + Shift + Enter checks everything.
+const extensions = [
+  javascript(),
+  Prec.highest(editorLook),
+  Prec.highest(
+    keymap.of([
+      {
+        key: "Mod-Enter",
+        run: function () {
+          latest.run();
+          return true;
+        },
+      },
+      {
+        key: "Mod-Shift-Enter",
+        run: function () {
+          latest.submit();
+          return true;
+        },
+      },
+    ]),
+  ),
+  keymap.of([indentWithTab]),
+];
+
 export default function CodeEditor({
   value,
   onChange,
@@ -37,37 +58,10 @@ export default function CodeEditor({
   onSubmit,
   height,
 }) {
-  useEffect(() => {
+  useEffect(function () {
     latest.run = onRun;
     latest.submit = onSubmit;
   });
-
-  const extensions = useMemo(
-    () => [
-      javascript(),
-      Prec.highest(editorLook),
-      Prec.highest(
-        keymap.of([
-          {
-            key: "Mod-Enter",
-            run: () => {
-              latest.run();
-              return true;
-            },
-          },
-          {
-            key: "Mod-Shift-Enter",
-            run: () => {
-              latest.submit();
-              return true;
-            },
-          },
-        ]),
-      ),
-      keymap.of([indentWithTab]),
-    ],
-    [],
-  );
 
   return (
     <CodeMirror

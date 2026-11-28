@@ -1,7 +1,4 @@
-// Read-only API for the practice problems shown on the Editor page.
-//   GET /problems              -> short list (title, difficulty, tags)
-//   GET /problems/{problemId}  -> the whole problem, including its test cases
-// Problems are loaded into the table by backend/problems/seed.mjs.
+
 
 import { GetItemCommand, ScanCommand } from "@aws-sdk/client-dynamodb";
 import { marshall, unmarshall } from "@aws-sdk/util-dynamodb";
@@ -19,8 +16,8 @@ async function listProblems() {
         TableName: TABLE,
         ProjectionExpression: "problemId, #order, title, difficulty, tags",
         ExpressionAttributeNames: { "#order": "order" },
-        ExclusiveStartKey: startKey,
-      }),
+        ExclusiveStartKey: startKey
+      })
     );
     for (const item of result.Items || []) {
       summaries.push(unmarshall(item));
@@ -37,13 +34,13 @@ async function getProblem(problemId) {
     return json(400, { message: "bad problemId" });
   }
   const result = await db.send(
-    new GetItemCommand({ TableName: TABLE, Key: marshall({ problemId }) }),
+    new GetItemCommand({ TableName: TABLE, Key: marshall({ problemId }) })
   );
   if (result.Item === undefined) {
     return json(404, { message: "problem not found" });
   }
   const problem = unmarshall(result.Item);
-  // Notes written for the AI tutor (they outline the solution), not students.
+
   delete problem.approach;
   delete problem.awsNotes;
   return json(200, problem);

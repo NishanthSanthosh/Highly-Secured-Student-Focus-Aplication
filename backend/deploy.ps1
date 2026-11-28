@@ -1,26 +1,5 @@
-﻿<#
-  Creates or updates the habits, jobs, coder, problems and tutor backends in AWS:
-  DynamoDB table, IAM role, Lambda function, and routes on the existing
-  HTTP API. Safe to run again: anything that already exists is kept and the
-  Lambda code is re-uploaded.
-
-  Settings (region, API, sign-in pool, allowed website) are read from
-  deploy.settings.json. Copy deploy.settings.example.json to that name and
-  fill it in. The Lambdas get the sign-in pool and website address as
-  environment variables, so changing environment never needs a code change.
-
-  Usage (from the backend folder, with AWS CLI credentials configured):
-    .\deploy.ps1                          # all services
-    .\deploy.ps1 -Services jobs,coder     # just some
-    .\deploy.ps1 -SettingsFile .\deploy.settings.prod.json
-
-  The problems service is read-only. Put its data in the table with
-  "npm run seed:problems". The tutor service also needs "bedrockModelId" in the
-  settings (a Bedrock model or inference profile your account can use). The tasks Lambda (index.mjs in this folder) is
-  not managed by this script.
-#>
 param(
-  [string[]]$Services = @('habits', 'jobs', 'coder', 'problems', 'tutor'),
+  [string[]]$Services = @('habits', 'jobs', 'budget', 'coder', 'problems', 'tutor'),
   [string]$SettingsFile = (Join-Path $PSScriptRoot 'deploy.settings.json')
 )
 
@@ -43,7 +22,6 @@ if ($Services -contains 'tutor' -and [string]::IsNullOrEmpty($settings.bedrockMo
   throw "$SettingsFile is missing 'bedrockModelId' (needed for the tutor service)"
 }
 
-# HashKey/SortKey: the table's key. Actions: what the Lambda may do to it.
 $userActions = @('dynamodb:GetItem', 'dynamodb:PutItem', 'dynamodb:UpdateItem', 'dynamodb:DeleteItem', 'dynamodb:Query')
 
 $config = @{
@@ -65,6 +43,17 @@ $config = @{
     Actions = $userActions
     Routes  = @('GET /jobs', 'POST /jobs', 'PATCH /jobs/{jobId}', 'DELETE /jobs/{jobId}')
   }
+  budget = @{
+    Table   = 'student-focus-budget'
+    HashKey = 'userId'
+    SortKey = 'itemId'
+    Actions = $userActions
+    Routes  = @(
+      'GET /budget',
+      'POST /budget/categories', 'PATCH /budget/categories/{itemId}', 'DELETE /budget/categories/{itemId}',
+      'POST /budget/expenses', 'PATCH /budget/expenses/{itemId}', 'DELETE /budget/expenses/{itemId}'
+    )
+  }
   coder = @{
     Table   = 'student-focus-coder'
     HashKey = 'userId'
@@ -79,9 +68,6 @@ $config = @{
     Actions = @('dynamodb:GetItem', 'dynamodb:Scan')
     Routes  = @('GET /problems', 'GET /problems/{problemId}')
   }
-  # The AI tutor. Besides its own table it may read problems and call one
-  # Bedrock model. Chats expire (TTL on expiresAt). Concurrency and request
-  # rate are capped so a burst cannot starve other services or run up cost.
   tutor = @{
     Table               = 'student-focus-tutor-chats'
     HashKey             = 'userId'
@@ -101,10 +87,7 @@ function Invoke-Aws {
   $output
 }
 
-# True when the command succeeds. Used to ask "does this exist?".
 function Test-Aws {
-  # Windows PowerShell treats the CLI's error text as a terminating error
-  # unless this is relaxed.
   $ErrorActionPreference = 'Continue'
   & aws @args *> $null
   $LASTEXITCODE -eq 0
@@ -116,7 +99,6 @@ function New-LambdaZip($service, $zipPath) {
   if (Test-Path $zipPath) { Remove-Item $zipPath }
   $zip = [System.IO.Compression.ZipFile]::Open($zipPath, 'Create')
   try {
-    # Entry names must use forward slashes for Lambda on Linux.
     $files = @{
       "$service/index.mjs"  = Join-Path $here "$service\index.mjs"
       'shared/common.mjs'   = Join-Path $here 'shared\common.mjs'
@@ -145,7 +127,6 @@ foreach ($service in $Services) {
   $functionArn = "arn:aws:lambda:${Region}:${account}:function:$function"
   Write-Host "`n== $service =="
 
-  # --- DynamoDB table ---
   if (Test-Aws dynamodb describe-table --table-name $c.Table --region $Region) {
     Write-Host "table $($c.Table) exists"
   } else {
@@ -162,7 +143,6 @@ foreach ($service in $Services) {
     Write-Host "created table $($c.Table)"
   }
 
-  # --- IAM role: logs + access to this one table only ---
   $roleIsNew = $false
   if (Test-Aws iam get-role --role-name $roleName) {
     Write-Host "role $roleName exists"
@@ -177,8 +157,6 @@ foreach ($service in $Services) {
   $actionList = ($c.Actions | ForEach-Object { '"' + $_ + '"' }) -join ','
   $statements = @('{"Effect":"Allow","Action":[' + $actionList + '],"Resource":"' + $tableArn + '"}')
   if ($service -eq 'tutor') {
-    # Read the problems; call the one configured Bedrock model (directly or
-    # through its inference profile) and nothing else.
     $problemsArn = "arn:aws:dynamodb:${Region}:${account}:table/$($config.problems.Table)"
     $statements += '{"Effect":"Allow","Action":["dynamodb:GetItem"],"Resource":"' + $problemsArn + '"}'
     $modelId = $settings.bedrockModelId
@@ -190,7 +168,6 @@ foreach ($service in $Services) {
   Invoke-Aws iam put-role-policy --role-name $roleName --policy-name "$function-access" --policy-document "file://$($policy -replace '\\','/')"
   if ($roleIsNew) { Write-Host 'waiting for the new role to become usable...'; Start-Sleep -Seconds 12 }
 
-  # --- Lambda function ---
   $zip = Join-Path $temp "$service.zip"
   New-LambdaZip $service $zip
   $zipArg = "fileb://$($zip -replace '\\','/')"
@@ -209,7 +186,6 @@ foreach ($service in $Services) {
   $handler = "$service/index.handler"
 
   if (Test-Aws lambda get-function --function-name $function --region $Region) {
-    # Settings first, then code, so new code never starts without its settings.
     Invoke-Aws lambda update-function-configuration --function-name $function --region $Region `
       --handler $handler --environment $envArg --timeout $timeout --memory-size 512 | Out-Null
     Invoke-Aws lambda wait function-updated --function-name $function --region $Region
@@ -224,10 +200,7 @@ foreach ($service in $Services) {
     Write-Host "created function $function"
   }
 
-  # --- Limits: expiring rows, concurrency cap (skipped with a warning if the
-  #     account does not allow it) ---
   if ($c.TtlAttribute) {
-    # Turning it on again when it is already on is an error, so check first.
     $ttlState = Invoke-Aws dynamodb describe-time-to-live --table-name $c.Table --region $Region `
       --query TimeToLiveDescription.TimeToLiveStatus --output text
     if ($ttlState -eq 'ENABLED' -or $ttlState -eq 'ENABLING') {
@@ -247,7 +220,6 @@ foreach ($service in $Services) {
     }
   }
 
-  # --- API Gateway: integration, routes, permission to call the Lambda ---
   $integrationId = (Invoke-Aws apigatewayv2 get-integrations --api-id $ApiId --region $Region `
       --query "Items[?IntegrationUri=='$functionArn'].IntegrationId | [0]" --output text)
   if ($integrationId -eq 'None' -or [string]::IsNullOrEmpty($integrationId)) {

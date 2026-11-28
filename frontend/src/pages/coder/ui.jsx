@@ -4,10 +4,9 @@ import { theme } from "@/theme";
 export const difficultyStyles = {
   Easy: { bg: "#dcfce7", text: "#15803d" },
   Medium: { bg: "#fef3c7", text: "#b45309" },
-  Hard: { bg: "#fee2e2", text: "#b91c1c" },
+  Hard: { bg: "#fee2e2", text: "#b91c1c" }
 };
 
-// Colors for the dark editor and output area.
 export const dark = {
   bg: "#1f1b18",
   panel: "#2a2521",
@@ -15,7 +14,7 @@ export const dark = {
   text: "#f5efe9",
   muted: "#a8998b",
   good: "#4ade80",
-  bad: "#f87171",
+  bad: "#f87171"
 };
 
 export function DifficultyChip({ difficulty }) {
@@ -29,35 +28,34 @@ export function DifficultyChip({ difficulty }) {
       fontSize="12px"
       fontWeight="700"
       background={style.bg}
-      color={style.text}
-    >
+      color={style.text}>
+      
       {difficulty}
-    </Box>
-  );
+    </Box>);
+
 }
 
 export function TagList({ tags }) {
   return (
     <>
-      {tags.map((tag) => (
-        <Box
-          as="span"
-          key={tag}
-          padding="0.1rem 0.55rem"
-          borderRadius="999px"
-          fontSize="12px"
-          background={theme.panel}
-          border={"1px solid " + theme.line}
-          color={theme.muted}
-        >
+      {tags.map((tag) =>
+      <Box
+        as="span"
+        key={tag}
+        padding="0.1rem 0.55rem"
+        borderRadius="999px"
+        fontSize="12px"
+        background={theme.panel}
+        border={"1px solid " + theme.line}
+        color={theme.muted}>
+        
           {tag}
         </Box>
-      ))}
-    </>
-  );
+      )}
+    </>);
+
 }
 
-// Shows `code` segments from text written with backticks.
 export function RichText({ text }) {
   const parts = text.split("`");
   return parts.map((part, index) => {
@@ -73,10 +71,10 @@ export function RichText({ text }) {
         padding="0.05rem 0.35rem"
         borderRadius="4px"
         fontSize="0.9em"
-        fontFamily="Consolas, 'Courier New', monospace"
-      >
+        fontFamily="Consolas, 'Courier New', monospace">
+        
         {part}
-      </Box>
-    );
+      </Box>);
+
   });
 }

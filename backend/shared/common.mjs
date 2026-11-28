@@ -1,13 +1,9 @@
-﻿// Code shared by the habits, jobs and coder Lambdas: Cognito token checking,
-// request parsing and JSON responses.
+
 
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 
 export const db = new DynamoDBClient({});
 
-// Settings come from the Lambda's environment variables (set by deploy.ps1).
-// Without them the function refuses to start, so a misconfigured deployment
-// can never accept tokens it should not.
 export function requiredEnv(name) {
   const value = process.env[name];
   if (!value) {
@@ -24,7 +20,7 @@ const headers = {
   "Content-Type": "application/json",
   "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
   "Access-Control-Allow-Headers": "Content-Type,Authorization",
-  "Access-Control-Allow-Methods": "GET,POST,PATCH,DELETE,OPTIONS",
+  "Access-Control-Allow-Methods": "GET,POST,PATCH,DELETE,OPTIONS"
 };
 
 export function json(statusCode, body) {
@@ -42,17 +38,10 @@ export function isConditionFailure(err) {
   return err.name === "ConditionalCheckFailedException";
 }
 
-// ---------- signed-in user ----------
-
-// API Gateway's JWT authorizer has already checked the token's signature,
-// expiry, issuer and app (audience) before this code runs, so the checks are
-// not repeated here (that cost an extra network call on every cold start).
-// What the authorizer does not check is the kind of token, so that is done
-// here, and a request that arrives without the authorizer's claims is refused.
 function signedInUser(event) {
-  const jwt = event.requestContext && event.requestContext.authorizer
-    ? event.requestContext.authorizer.jwt
-    : undefined;
+  const jwt = event.requestContext && event.requestContext.authorizer ?
+  event.requestContext.authorizer.jwt :
+  undefined;
   const claims = jwt && jwt.claims ? jwt.claims : undefined;
   if (claims === undefined) {
     return { error: "missing token" };
@@ -71,7 +60,6 @@ function signedInUser(event) {
   }
   return { userId: String(claims.sub) };
 }
-// ---------- request parsing ----------
 
 function requestMethod(event) {
   if (event.requestContext && event.requestContext.http) {
@@ -93,8 +81,18 @@ function requestBody(event) {
   return body;
 }
 
-// Wraps a service so it only has to deal with already-checked requests:
-//   handle({ method, userId, body, params }) -> response
+function requestPath(event) {
+  if (event.rawPath) {
+    return String(event.rawPath);
+  }
+  if (event.requestContext && event.requestContext.http) {
+    if (event.requestContext.http.path) {
+      return String(event.requestContext.http.path);
+    }
+  }
+  return "";
+}
+
 export function createHandler(handle) {
   return async (event) => {
     const method = requestMethod(event);
@@ -120,6 +118,7 @@ export function createHandler(handle) {
         userId: user.userId,
         body,
         params: event.pathParameters || {},
+        path: requestPath(event)
       });
     } catch (err) {
       console.error(err);

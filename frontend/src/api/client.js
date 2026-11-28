@@ -3,8 +3,6 @@ import { config } from "@/config";
 
 export const API_BASE = config.apiUrl;
 
-// Calls the backend with the signed-in user's access token.
-// Throws an Error (with `status` set) when the server says no.
 export async function apiRequest(path, options, failMessage) {
   const token = currentAccessToken();
   if (token === "") {
@@ -14,8 +12,8 @@ export async function apiRequest(path, options, failMessage) {
     ...options,
     headers: {
       Authorization: "Bearer " + token,
-      "Content-Type": "application/json",
-    },
+      "Content-Type": "application/json"
+    }
   });
   const data = await response.json().catch(() => ({}));
   if (response.ok === false) {

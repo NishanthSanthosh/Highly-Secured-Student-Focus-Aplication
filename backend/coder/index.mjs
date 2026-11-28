@@ -11,8 +11,8 @@ async function listProgress(userId) {
     new QueryCommand({
       TableName: TABLE,
       KeyConditionExpression: "userId = :u",
-      ExpressionAttributeValues: marshall({ ":u": userId }),
-    }),
+      ExpressionAttributeValues: marshall({ ":u": userId })
+    })
   );
   const items = (result.Items || []).map((item) => {
     const { problemId, code, solved } = unmarshall(item);
@@ -21,8 +21,6 @@ async function listProgress(userId) {
   return json(200, items);
 }
 
-// PATCH /coder/{problemId}  body: { code?: string, solved?: boolean }
-// Creates the record the first time a problem is saved.
 async function saveProgress(userId, problemId, body) {
   if (PROBLEM_ID.test(problemId) === false) {
     return json(400, { message: "bad problemId" });
@@ -63,8 +61,8 @@ async function saveProgress(userId, problemId, body) {
       Key: marshall({ userId, problemId }),
       UpdateExpression: "SET " + sets.join(", "),
       ExpressionAttributeNames: names,
-      ExpressionAttributeValues: marshall(values),
-    }),
+      ExpressionAttributeValues: marshall(values)
+    })
   );
   return json(200, { problemId, saved: true });
 }

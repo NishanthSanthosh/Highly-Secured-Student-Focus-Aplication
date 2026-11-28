@@ -1,4 +1,4 @@
-// Remembers each student's code and solved problems in this browser.
+
 
 function storageKey(username) {
   let owner = username;
@@ -18,7 +18,7 @@ export function loadProgress(username) {
     const data = JSON.parse(raw);
     return {
       solved: data.solved && typeof data.solved === "object" ? data.solved : {},
-      code: data.code && typeof data.code === "object" ? data.code : {},
+      code: data.code && typeof data.code === "object" ? data.code : {}
     };
   } catch {
     return empty;

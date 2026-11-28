@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Box,
   Button,
@@ -12,13 +12,7 @@ import {
 import { useAuth } from "react-oidc-context";
 import { usernameFromUser } from "@/auth/cognito";
 import { apiRequest, errorMessage } from "@/api/client";
-import {
-  hasPendingWrites,
-  peekCache,
-  putCache,
-  writeFinished,
-  writeStarted,
-} from "@/api/cache";
+import { peekCache, putCache } from "@/api/cache";
 
 const brand = "#c2410c";
 const brandSoft = "#ffedd5";
@@ -34,94 +28,31 @@ const jobStatuses = [
 ];
 
 const jobStatusOptions = createListCollection({
-  items: jobStatuses.map((status) => ({
-    label: status.label,
-    value: status.id,
-  })),
+  items: jobStatuses.map(function (status) {
+    return { label: status.label, value: status.id };
+  }),
 });
 
 function textOrBlank(value) {
-  if (value === undefined) {
+  if (value === undefined || value === null) {
     return "";
   }
-  if (value === null) {
-    return "";
-  }
-  return value;
+  return String(value);
 }
 
-function storageKey(username) {
-  let owner = username;
-  if (owner === undefined) {
-    owner = "guest";
-  }
-  if (owner === null) {
-    owner = "guest";
-  }
-  if (owner === "") {
-    owner = "guest";
-  }
-  return `student-focus-jobs:${owner}`;
-}
-
-function currentUsername(user) {
-  return usernameFromUser(user);
-}
-
-function jobFromStorage(job) {
+function jobFromApi(job) {
   let status = "saved";
-  for (const item of jobStatuses) {
-    if (item.id === job.status) {
+  for (let i = 0; i < jobStatuses.length; i++) {
+    if (jobStatuses[i].id === job.status) {
       status = job.status;
     }
   }
   return {
-    id: String(job.id),
+    id: String(job.jobId),
     company: textOrBlank(job.company),
     role: textOrBlank(job.role),
     link: textOrBlank(job.link),
-    status,
-  };
-}
-
-// Jobs saved in the browser before the backend existed.
-function loadLegacyJobs(username) {
-  const raw = localStorage.getItem(storageKey(username));
-  if (raw === null) {
-    return [];
-  }
-  if (raw === "") {
-    return [];
-  }
-  try {
-    const list = JSON.parse(raw);
-    if (Array.isArray(list) === false) {
-      return [];
-    }
-    const jobs = [];
-    for (const job of list) {
-      jobs.push(jobFromStorage(job));
-    }
-    return jobs;
-  } catch {
-    return [];
-  }
-}
-
-function clearLegacyJobs(username) {
-  localStorage.removeItem(storageKey(username));
-}
-
-function jobFromApi(job) {
-  return jobFromStorage({ ...job, id: job.jobId });
-}
-
-function jobBody(job) {
-  return {
-    company: job.company,
-    role: job.role,
-    link: job.link,
-    status: job.status,
+    status: status,
   };
 }
 
@@ -130,7 +61,11 @@ async function apiGetJobs() {
   if (Array.isArray(data) === false) {
     return [];
   }
-  return data.map(jobFromApi).sort((a, b) => jobNumber(b) - jobNumber(a));
+  const list = [];
+  for (let i = 0; i < data.length; i++) {
+    list.push(jobFromApi(data[i]));
+  }
+  return list;
 }
 
 function apiCreateJob(job) {
@@ -138,7 +73,13 @@ function apiCreateJob(job) {
     "/jobs",
     {
       method: "POST",
-      body: JSON.stringify({ jobId: job.id, ...jobBody(job) }),
+      body: JSON.stringify({
+        jobId: job.id,
+        company: job.company,
+        role: job.role,
+        link: job.link,
+        status: job.status,
+      }),
     },
     "Could not save job",
   );
@@ -146,15 +87,23 @@ function apiCreateJob(job) {
 
 function apiUpdateJob(job) {
   return apiRequest(
-    `/jobs/${encodeURIComponent(job.id)}`,
-    { method: "PATCH", body: JSON.stringify(jobBody(job)) },
+    "/jobs/" + encodeURIComponent(job.id),
+    {
+      method: "PATCH",
+      body: JSON.stringify({
+        company: job.company,
+        role: job.role,
+        link: job.link,
+        status: job.status,
+      }),
+    },
     "Could not save job",
   );
 }
 
 function apiDeleteJob(id) {
   return apiRequest(
-    `/jobs/${encodeURIComponent(id)}`,
+    "/jobs/" + encodeURIComponent(id),
     { method: "DELETE" },
     "Could not delete job",
   );
@@ -164,40 +113,25 @@ function isBlankJob(job) {
   return job.company.trim() === "" && job.role.trim() === "";
 }
 
-function sameJob(a, b) {
-  return (
-    a.company === b.company &&
-    a.role === b.role &&
-    a.link === b.link &&
-    a.status === b.status
-  );
-}
-
-// Newest first: ids look like "job-12" and new jobs are added to the top.
-function jobNumber(job) {
-  const match = String(job.id).match(/(\d+)$/);
-  if (match === null) {
-    return 0;
-  }
-  return Number(match[1]);
-}
-
 function nextJobId(list) {
   let biggestId = 0;
-  for (const job of list) {
-    const match = String(job.id).match(/^job-(\d+)$/);
+  for (let i = 0; i < list.length; i++) {
+    const match = String(list[i].id).match(/^job-(\d+)$/);
     if (match !== null) {
-      biggestId = Math.max(biggestId, Number(match[1]));
+      const num = Number(match[1]);
+      if (num > biggestId) {
+        biggestId = num;
+      }
     }
   }
-  return `job-${biggestId + 1}`;
+  return "job-" + (biggestId + 1);
 }
 
 const inlineInputStyle = {
   width: "100%",
   padding: "0.35rem 0.45rem",
   borderRadius: "6px",
-  border: `1px solid ${brand}`,
+  border: "1px solid " + brand,
   background: "white",
   fontSize: "14px",
   outline: "none",
@@ -211,147 +145,38 @@ const headerCell = {
   textTransform: "uppercase",
   color: "#4b5563",
   padding: "0.75rem 0.85rem",
-  borderBottom: `1px solid ${brandLine}`,
+  borderBottom: "1px solid " + brandLine,
 };
 
 const bodyCell = {
   padding: "0.7rem 0.85rem",
-  borderBottom: `1px solid ${brandLine}`,
+  borderBottom: "1px solid " + brandLine,
   verticalAlign: "middle",
 };
-
-function cellFontWeight(field) {
-  if (field === "company") {
-    return "600";
-  }
-  return "500";
-}
-
-function cellColor(value) {
-  if (value === "") {
-    return "#9ca3af";
-  }
-  return "#1f2937";
-}
-
-function cellText(value, placeholder) {
-  if (value === "") {
-    return placeholder;
-  }
-  return value;
-}
 
 function linkHref(value) {
   if (value.startsWith("http")) {
     return value;
   }
-  return `https://${value}`;
+  return "https://" + value;
 }
 
 export default function JobTracker() {
   const auth = useAuth();
-  const username = currentUsername(auth.user);
-  const cacheKey = `jobs:${username}`;
-  // Jobs seen on an earlier visit show straight away while fresh ones load.
+  const username = usernameFromUser(auth.user);
+  const cacheKey = "jobs:" + username;
   const cached = peekCache(cacheKey);
-  const [jobs, setJobs] = useState(() => (cached === undefined ? [] : cached.jobs));
+
+  const [jobs, setJobs] = useState(cached === undefined ? [] : cached.jobs);
+  const [savedIds, setSavedIds] = useState(
+    cached === undefined || cached.savedIds === undefined ? {} : cached.savedIds,
+  );
   const [loading, setLoading] = useState(cached === undefined);
+  const [ready, setReady] = useState(cached !== undefined);
   const [errorText, setErrorText] = useState("");
   const [editingId, setEditingId] = useState("");
   const [editingField, setEditingField] = useState("");
   const [editValue, setEditValue] = useState("");
-  const editDraftRef = useRef({ id: "", field: "", value: "" });
-  const keepBlankRowRef = useRef(false);
-  // Always the latest list, so saves never work from a stale copy.
-  const jobsRef = useRef(cached === undefined ? [] : cached.jobs);
-  // What the server is known to have, by job id.
-  const syncedRef = useRef(new Map(cached === undefined ? [] : cached.synced));
-  // True when the page started from the cache rather than an empty list.
-  const startedFromCacheRef = useRef(cached !== undefined);
-  // True once the list on screen reflects the server (fetched or cached).
-  const haveServerDataRef = useRef(cached !== undefined);
-  // True once the student has changed anything on this visit.
-  const touchedRef = useRef(false);
-  const saveChainRef = useRef(Promise.resolve());
-  const legacyPendingRef = useRef(false);
-
-  // Keeps the cached copy in step with the list and with what the server has.
-  function remember() {
-    if (haveServerDataRef.current) {
-      putCache(cacheKey, {
-        jobs: jobsRef.current,
-        synced: [...syncedRef.current],
-      });
-    }
-  }
-
-  function applyJobs(nextList, fromServer = false) {
-    if (fromServer === false) {
-      touchedRef.current = true;
-    }
-    jobsRef.current = nextList;
-    setJobs(nextList);
-    remember();
-  }
-
-  // Brings the server in line with the list on screen: creates new jobs,
-  // saves changed ones and deletes removed ones. Rows with no company and no
-  // role yet are only on screen until the student fills one in. If a request
-  // fails the job stays unsaved and is retried on the next change.
-  function syncJobs() {
-    writeStarted();
-    saveChainRef.current = saveChainRef.current
-      .then(async () => {
-        const synced = syncedRef.current;
-        const current = jobsRef.current;
-
-        for (const job of current) {
-          const known = synced.get(job.id);
-          if (known === undefined) {
-            if (isBlankJob(job)) {
-              continue;
-            }
-            try {
-              await apiCreateJob(job);
-            } catch (err) {
-              if (err.status !== 409) {
-                throw err;
-              }
-              await apiUpdateJob(job);
-            }
-            synced.set(job.id, job);
-          } else if (sameJob(known, job) === false) {
-            await apiUpdateJob(job);
-            synced.set(job.id, job);
-          }
-        }
-
-        for (const id of [...synced.keys()]) {
-          if (current.some((job) => job.id === id) === false) {
-            try {
-              await apiDeleteJob(id);
-            } catch (err) {
-              // Already gone on the server, which is what we wanted.
-              if (err.status !== 404) {
-                throw err;
-              }
-            }
-            synced.delete(id);
-          }
-        }
-
-        if (legacyPendingRef.current) {
-          legacyPendingRef.current = false;
-          clearLegacyJobs(username);
-        }
-        setErrorText("");
-        remember();
-      })
-      .catch((err) => {
-        setErrorText(errorMessage(err, "Could not save changes"));
-      })
-      .finally(writeFinished);
-  }
 
   useEffect(() => {
     let cancelled = false;
@@ -362,34 +187,14 @@ export default function JobTracker() {
         if (cancelled) {
           return;
         }
-        if (startedFromCacheRef.current) {
-          // The cached list is already on screen (and its legacy jobs were
-          // handled on the first visit). Swap in the server's list unless
-          // the student has changed something that is not saved yet.
-          if (touchedRef.current === false && hasPendingWrites() === false) {
-            syncedRef.current = new Map(saved.map((job) => [job.id, job]));
-            applyJobs(saved, true);
-          }
-          haveServerDataRef.current = true;
-          setLoading(false);
-          return;
+        const ids = {};
+        for (let i = 0; i < saved.length; i++) {
+          ids[saved[i].id] = true;
         }
-
-        for (const job of saved) {
-          syncedRef.current.set(job.id, job);
-        }
-
-        // Jobs that were only stored in this browser move up to the server.
-        const savedIds = new Set(saved.map((job) => job.id));
-        const legacy = loadLegacyJobs(username).filter(
-          (job) => savedIds.has(job.id) === false && isBlankJob(job) === false,
-        );
-        applyJobs([...legacy, ...jobsRef.current, ...saved], true);
-        haveServerDataRef.current = true;
-        remember();
+        setJobs(saved);
+        setSavedIds(ids);
+        setReady(true);
         setLoading(false);
-        legacyPendingRef.current = true;
-        syncJobs();
       } catch (err) {
         if (cancelled === false) {
           setLoading(false);
@@ -399,144 +204,179 @@ export default function JobTracker() {
     }
 
     load();
-    return () => {
+    return function () {
       cancelled = true;
     };
   }, [username]);
 
-  function updateJobs(nextList) {
-    applyJobs(nextList);
-    syncJobs();
-  }
-
-  function updateJob(jobId, fields) {
-    const nextList = [];
-    for (const job of jobsRef.current) {
-      if (job.id === jobId) {
-        nextList.push({ ...job, ...fields });
-      } else {
-        nextList.push(job);
-      }
+  useEffect(() => {
+    if (ready) {
+      putCache(cacheKey, { jobs: jobs, savedIds: savedIds });
     }
-    updateJobs(nextList);
+  }, [jobs, savedIds, cacheKey, ready]);
+
+  async function saveJob(job, nextSavedIds) {
+    if (isBlankJob(job)) {
+      return nextSavedIds;
+    }
+    if (nextSavedIds[job.id] === true) {
+      await apiUpdateJob(job);
+      return nextSavedIds;
+    }
+    await apiCreateJob(job);
+    const updated = Object.assign({}, nextSavedIds);
+    updated[job.id] = true;
+    return updated;
   }
 
-  function commitEdit(id, field, value) {
+  async function commitEdit(id, field, value) {
     if (id === "") {
       return;
     }
-    updateJob(id, { [field]: value.trim() });
+
+    let job = null;
+    for (let i = 0; i < jobs.length; i++) {
+      if (jobs[i].id === id) {
+        job = jobs[i];
+      }
+    }
+    if (job === null) {
+      return;
+    }
+
+    const updatedJob = Object.assign({}, job);
+    updatedJob[field] = value.trim();
+
+    const previousJobs = jobs;
+    const previousSaved = savedIds;
+    const nextJobs = [];
+    for (let i = 0; i < jobs.length; i++) {
+      if (jobs[i].id === id) {
+        nextJobs.push(updatedJob);
+      } else {
+        nextJobs.push(jobs[i]);
+      }
+    }
+    setJobs(nextJobs);
+
+    if (isBlankJob(updatedJob)) {
+      return;
+    }
+
+    try {
+      const nextSaved = await saveJob(updatedJob, savedIds);
+      setSavedIds(nextSaved);
+      setErrorText("");
+    } catch (err) {
+      setJobs(previousJobs);
+      setSavedIds(previousSaved);
+      setErrorText(errorMessage(err, "Could not save job"));
+    }
   }
 
-  function removeIfBlank(id) {
-    const current = jobsRef.current;
-    const job = current.find((item) => item.id === id);
-    if (job === undefined) {
+  async function changeStatus(id, status) {
+    let job = null;
+    for (let i = 0; i < jobs.length; i++) {
+      if (jobs[i].id === id) {
+        job = jobs[i];
+      }
+    }
+    if (job === null) {
       return;
     }
-    if (isBlankJob(job) === false) {
+
+    const updatedJob = Object.assign({}, job, { status: status });
+    const previousJobs = jobs;
+    const previousSaved = savedIds;
+    const nextJobs = [];
+    for (let i = 0; i < jobs.length; i++) {
+      if (jobs[i].id === id) {
+        nextJobs.push(updatedJob);
+      } else {
+        nextJobs.push(jobs[i]);
+      }
+    }
+    setJobs(nextJobs);
+
+    if (isBlankJob(updatedJob)) {
       return;
     }
-    updateJobs(current.filter((item) => item.id !== id));
+
+    try {
+      const nextSaved = await saveJob(updatedJob, savedIds);
+      setSavedIds(nextSaved);
+      setErrorText("");
+    } catch (err) {
+      setJobs(previousJobs);
+      setSavedIds(previousSaved);
+      setErrorText(errorMessage(err, "Could not save job"));
+    }
   }
 
   function closeEdit() {
-    editDraftRef.current = { id: "", field: "", value: "" };
     setEditingId("");
     setEditingField("");
     setEditValue("");
   }
 
   function startEdit(job, field) {
-    const previous = editDraftRef.current;
-    if (previous.id !== "") {
-      let sameCell = false;
-      if (previous.id === job.id) {
-        if (previous.field === field) {
-          sameCell = true;
-        }
-      }
-      if (sameCell === false) {
-        commitEdit(previous.id, previous.field, previous.value);
-      }
+    if (editingId !== "" && (editingId !== job.id || editingField !== field)) {
+      commitEdit(editingId, editingField, editValue);
     }
-    const value = textOrBlank(job[field]);
-    editDraftRef.current = { id: job.id, field, value };
     setEditingId(job.id);
     setEditingField(field);
-    setEditValue(value);
+    setEditValue(textOrBlank(job[field]));
   }
 
-  function saveEdit() {
-    const draft = editDraftRef.current;
-    commitEdit(draft.id, draft.field, draft.value);
+  function finishEdit() {
+    const id = editingId;
+    const field = editingField;
+    const value = editValue;
     closeEdit();
-  }
-
-  function cancelEdit() {
-    const draft = editDraftRef.current;
-    closeEdit();
-    if (draft.id !== "") {
-      removeIfBlank(draft.id);
-    }
-  }
-
-  function handleEditChange(value) {
-    editDraftRef.current = { ...editDraftRef.current, value };
-    setEditValue(value);
-  }
-
-  function handleFieldBlur(id, field) {
-    const draft = editDraftRef.current;
-    if (draft.id === id) {
-      if (draft.field === field) {
-        const clickedInsideRow = keepBlankRowRef.current;
-        keepBlankRowRef.current = false;
-        commitEdit(id, field, draft.value);
-        closeEdit();
-        const isNameField = field === "company";
-        const isRoleField = field === "role";
-        if (clickedInsideRow === false) {
-          if (isNameField === true) {
-            removeIfBlank(id);
-          }
-          if (isRoleField === true) {
-            removeIfBlank(id);
-          }
-        }
-      }
-    }
-  }
-
-  function keepBlankRow() {
-    keepBlankRowRef.current = true;
-  }
-
-  function handleEditKeyDown(event) {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      saveEdit();
-    }
-    if (event.key === "Escape") {
-      event.preventDefault();
-      cancelEdit();
-    }
+    commitEdit(id, field, value);
   }
 
   function addJob() {
     const job = {
-      id: nextJobId(jobsRef.current),
+      id: nextJobId(jobs),
       company: "",
       role: "",
       link: "",
       status: "saved",
     };
-    updateJobs([job, ...jobsRef.current]);
-    startEdit(job, "company");
+    setJobs([job].concat(jobs));
+    setEditingId(job.id);
+    setEditingField("company");
+    setEditValue("");
   }
 
-  function deleteJob(jobId) {
-    updateJobs(jobsRef.current.filter((job) => job.id !== jobId));
+  async function deleteJob(jobId) {
+    const previousJobs = jobs;
+    const previousSaved = savedIds;
+    const nextJobs = [];
+    for (let i = 0; i < jobs.length; i++) {
+      if (jobs[i].id !== jobId) {
+        nextJobs.push(jobs[i]);
+      }
+    }
+    setJobs(nextJobs);
+
+    if (savedIds[jobId] !== true) {
+      return;
+    }
+
+    const nextSaved = Object.assign({}, savedIds);
+    delete nextSaved[jobId];
+    setSavedIds(nextSaved);
+
+    try {
+      await apiDeleteJob(jobId);
+      setErrorText("");
+    } catch (err) {
+      setJobs(previousJobs);
+      setSavedIds(previousSaved);
+      setErrorText(errorMessage(err, "Could not delete job"));
+    }
   }
 
   function renderStatusSelect(job) {
@@ -544,15 +384,12 @@ export default function JobTracker() {
       <Select.Root
         collection={jobStatusOptions}
         value={[job.status]}
-        onValueChange={(details) => {
+        onValueChange={function (details) {
           const nextStatus = details.value[0];
-          if (nextStatus === undefined) {
+          if (nextStatus === undefined || nextStatus === "") {
             return;
           }
-          if (nextStatus === "") {
-            return;
-          }
-          updateJob(job.id, { status: nextStatus });
+          changeStatus(job.id, nextStatus);
         }}
         width="100%"
       >
@@ -563,7 +400,7 @@ export default function JobTracker() {
             width="100%"
             padding="0.35rem 0.45rem"
             borderRadius="6px"
-            border={`1px solid ${brandLine}`}
+            border={"1px solid " + brandLine}
             background="white"
             color="#1f2937"
             fontSize="13px"
@@ -573,14 +410,91 @@ export default function JobTracker() {
         </Select.Control>
         <Select.Positioner>
           <Select.Content>
-            {jobStatusOptions.items.map((item) => (
-              <Select.Item item={item} key={item.value}>
-                <Select.ItemText>{item.label}</Select.ItemText>
-              </Select.Item>
-            ))}
+            {jobStatusOptions.items.map(function (item) {
+              return (
+                <Select.Item item={item} key={item.value}>
+                  <Select.ItemText>{item.label}</Select.ItemText>
+                </Select.Item>
+              );
+            })}
           </Select.Content>
         </Select.Positioner>
       </Select.Root>
+    );
+  }
+
+  function renderCell(job, field, placeholder) {
+    const isEditing = editingId === job.id && editingField === field;
+    if (isEditing) {
+      return (
+        <Input
+          style={inlineInputStyle}
+          value={editValue}
+          placeholder={placeholder}
+          autoFocus
+          onChange={function (event) {
+            setEditValue(event.target.value);
+          }}
+          onBlur={finishEdit}
+          onKeyDown={function (event) {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              finishEdit();
+            }
+            if (event.key === "Escape") {
+              event.preventDefault();
+              closeEdit();
+            }
+          }}
+        />
+      );
+    }
+
+    const value = textOrBlank(job[field]);
+    if (field === "link" && value !== "") {
+      return (
+        <Link
+          href={linkHref(value)}
+          target="_blank"
+          rel="noreferrer"
+          color={brand}
+          fontSize="sm"
+          overflow="hidden"
+          textOverflow="ellipsis"
+          whiteSpace="nowrap"
+          display="block"
+          maxWidth="220px"
+          onDoubleClick={function () {
+            startEdit(job, field);
+          }}
+        >
+          {value}
+        </Link>
+      );
+    }
+
+    let color = "#1f2937";
+    let text = value;
+    if (value === "") {
+      color = "#9ca3af";
+      text = placeholder;
+    }
+
+    return (
+      <Box
+        fontSize="sm"
+        fontWeight={field === "company" ? "600" : "500"}
+        color={color}
+        cursor="text"
+        borderRadius="6px"
+        padding="0.2rem 0.15rem"
+        _hover={{ background: brandSoft }}
+        onClick={function () {
+          startEdit(job, field);
+        }}
+      >
+        {text}
+      </Box>
     );
   }
 
@@ -604,7 +518,8 @@ export default function JobTracker() {
     }
 
     const rows = [];
-    for (const job of jobs) {
+    for (let i = 0; i < jobs.length; i++) {
+      const job = jobs[i];
       rows.push(
         <Table.Row key={job.id}>
           <Table.Cell style={bodyCell}>
@@ -627,7 +542,9 @@ export default function JobTracker() {
               lineHeight="1"
               color="#9ca3af"
               aria-label="Delete job"
-              onClick={() => deleteJob(job.id)}
+              onClick={function () {
+                deleteJob(job.id);
+              }}
             >
               x
             </Button>
@@ -638,84 +555,6 @@ export default function JobTracker() {
     return rows;
   }
 
-  function renderCell(job, field, placeholder) {
-    let isEditing = false;
-    if (editingId === job.id) {
-      if (editingField === field) {
-        isEditing = true;
-      }
-    }
-    if (isEditing === true) {
-      return (
-        <Input
-          style={inlineInputStyle}
-          value={editValue}
-          placeholder={placeholder}
-          autoFocus
-          onChange={(event) => handleEditChange(event.target.value)}
-          onBlur={() => handleFieldBlur(job.id, field)}
-          onKeyDown={handleEditKeyDown}
-          onMouseDown={keepBlankRow}
-        />
-      );
-    }
-
-    const value = textOrBlank(job[field]);
-    if (field === "link") {
-      if (value === "") {
-        return (
-          <Box
-            fontSize="sm"
-            fontWeight={cellFontWeight(field)}
-            color={cellColor(value)}
-            cursor="text"
-            borderRadius="6px"
-            padding="0.2rem 0.15rem"
-            _hover={{ background: brandSoft }}
-            onMouseDown={keepBlankRow}
-            onClick={() => startEdit(job, field)}
-          >
-            {cellText(value, placeholder)}
-          </Box>
-        );
-      }
-      return (
-        <Link
-          href={linkHref(value)}
-          target="_blank"
-          rel="noreferrer"
-          color={brand}
-          fontSize="sm"
-          overflow="hidden"
-          textOverflow="ellipsis"
-          whiteSpace="nowrap"
-          display="block"
-          maxWidth="220px"
-          onMouseDown={keepBlankRow}
-          onDoubleClick={() => startEdit(job, field)}
-        >
-          {value}
-        </Link>
-      );
-    }
-
-    return (
-      <Box
-        fontSize="sm"
-        fontWeight={cellFontWeight(field)}
-        color={cellColor(value)}
-        cursor="text"
-        borderRadius="6px"
-        padding="0.2rem 0.15rem"
-        _hover={{ background: brandSoft }}
-        onMouseDown={keepBlankRow}
-        onClick={() => startEdit(job, field)}
-      >
-        {cellText(value, placeholder)}
-      </Box>
-    );
-  }
-
   return (
     <Box background={pageBg}>
       {errorText === "" ? null : (
@@ -723,14 +562,11 @@ export default function JobTracker() {
           {errorText}
         </Box>
       )}
-      <Flex align="center" justify="space-between" marginBottom="0.85rem">
-        <Box fontSize="sm" color="#6b7280">
-          Click a cell to edit. Change status in the dropdown.
-        </Box>
+      <Flex align="center" justify="flex-end" marginBottom="0.85rem">
         <Button
           variant="plain"
           padding="0.45rem 0.8rem"
-          border={`1.5px dashed ${brand}`}
+          border={"1.5px dashed " + brand}
           borderRadius="8px"
           background="transparent"
           color={brand}
@@ -745,16 +581,14 @@ export default function JobTracker() {
 
       <Box
         background="white"
-        border={`1px solid ${brandLine}`}
+        border={"1px solid " + brandLine}
         borderRadius="10px"
         overflowX="auto"
       >
         <Table.Root width="100%" style={{ borderCollapse: "collapse" }}>
           <Table.Header background={brandSoft}>
             <Table.Row>
-              <Table.ColumnHeader style={headerCell}>
-                Company
-              </Table.ColumnHeader>
+              <Table.ColumnHeader style={headerCell}>Company</Table.ColumnHeader>
               <Table.ColumnHeader style={headerCell}>Role</Table.ColumnHeader>
               <Table.ColumnHeader style={headerCell}>Link</Table.ColumnHeader>
               <Table.ColumnHeader style={{ ...headerCell, width: "150px" }}>

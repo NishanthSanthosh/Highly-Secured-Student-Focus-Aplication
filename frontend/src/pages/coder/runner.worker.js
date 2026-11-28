@@ -1,21 +1,19 @@
-// Runs the student's code away from the page. A web worker has no access to
-// the DOM, cookies, local storage or the signed-in user's token. Network
-// access is switched off below as well.
+
 
 const blocked = [
-  "fetch",
-  "XMLHttpRequest",
-  "WebSocket",
-  "EventSource",
-  "importScripts",
-  "indexedDB",
-  "caches",
-];
+"fetch",
+"XMLHttpRequest",
+"WebSocket",
+"EventSource",
+"importScripts",
+"indexedDB",
+"caches"];
+
 for (const name of blocked) {
   try {
     Object.defineProperty(self, name, { value: undefined, writable: false });
   } catch {
-    // Some browsers do not allow overriding every name. That is fine.
+
   }
 }
 
@@ -73,7 +71,7 @@ self.onmessage = (event) => {
   if (fn === undefined) {
     self.postMessage({
       type: "compile-error",
-      message: `Function "${functionName}" is not defined.`,
+      message: `Function "${functionName}" is not defined.`
     });
     return;
   }
@@ -90,7 +88,7 @@ self.onmessage = (event) => {
         index,
         result: plainResult(returned),
         logs,
-        ms,
+        ms
       });
     } catch (err) {
       self.postMessage({
@@ -98,7 +96,7 @@ self.onmessage = (event) => {
         index,
         error: String(err && err.message ? err.message : err),
         logs,
-        ms: performance.now() - started,
+        ms: performance.now() - started
       });
     }
   }

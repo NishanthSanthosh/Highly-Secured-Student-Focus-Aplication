@@ -2,16 +2,16 @@ import {
   PutItemCommand,
   QueryCommand,
   UpdateItemCommand,
-  DeleteItemCommand,
-} from "@aws-sdk/client-dynamodb";
+  DeleteItemCommand } from
+"@aws-sdk/client-dynamodb";
 import { marshall, unmarshall } from "@aws-sdk/util-dynamodb";
 import {
   createHandler,
   db,
   isConditionFailure,
   json,
-  text,
-} from "../shared/common.mjs";
+  text } from
+"../shared/common.mjs";
 
 const TABLE = "student-focus-habits";
 const HABIT_FIELDS = ["name", "cue", "twoMinute", "identity"];
@@ -20,8 +20,10 @@ const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
 function cleanChecks(value) {
   const checks = {};
   if (value && typeof value === "object") {
-    for (const [key, done] of Object.entries(value)) {
-      if (done === true && DATE_KEY.test(key)) {
+    const keys = Object.keys(value);
+    for (let i = 0; i < keys.length; i++) {
+      const key = keys[i];
+      if (value[key] === true && DATE_KEY.test(key)) {
         checks[key] = true;
       }
     }
@@ -34,8 +36,8 @@ async function listHabits(userId) {
     new QueryCommand({
       TableName: TABLE,
       KeyConditionExpression: "userId = :u",
-      ExpressionAttributeValues: marshall({ ":u": userId }),
-    }),
+      ExpressionAttributeValues: marshall({ ":u": userId })
+    })
   );
   return json(200, (result.Items || []).map((item) => unmarshall(item)));
 }
@@ -53,7 +55,7 @@ async function createHabit(userId, body) {
     cue: text(body.cue),
     twoMinute: text(body.twoMinute),
     identity: text(body.identity),
-    checks: cleanChecks(body.checks),
+    checks: cleanChecks(body.checks)
   };
 
   try {
@@ -62,8 +64,8 @@ async function createHabit(userId, body) {
         TableName: TABLE,
         Item: marshall(habit),
         ConditionExpression:
-          "attribute_not_exists(userId) AND attribute_not_exists(habitId)",
-      }),
+        "attribute_not_exists(userId) AND attribute_not_exists(habitId)"
+      })
     );
   } catch (err) {
     if (isConditionFailure(err)) {
@@ -103,11 +105,11 @@ async function updateHabit(userId, habitId, body) {
         TableName: TABLE,
         Key: marshall({ userId, habitId }),
         ConditionExpression:
-          "attribute_exists(userId) AND attribute_exists(habitId)",
+        "attribute_exists(userId) AND attribute_exists(habitId)",
         UpdateExpression: "SET " + sets.join(", "),
         ExpressionAttributeNames: names,
-        ExpressionAttributeValues: marshall(values),
-      }),
+        ExpressionAttributeValues: marshall(values)
+      })
     );
   } catch (err) {
     if (isConditionFailure(err)) {
@@ -122,13 +124,12 @@ async function deleteHabit(userId, habitId) {
   await db.send(
     new DeleteItemCommand({
       TableName: TABLE,
-      Key: marshall({ userId, habitId }),
-    }),
+      Key: marshall({ userId, habitId })
+    })
   );
   return json(200, { deleted: habitId });
 }
 
-// PATCH /habits/{habitId}/checks/{date}  body: { "done": true | false }
 async function setCheck(userId, habitId, date, body) {
   if (DATE_KEY.test(date) === false) {
     return json(400, { message: "bad date" });
@@ -141,8 +142,8 @@ async function setCheck(userId, habitId, date, body) {
     TableName: TABLE,
     Key: marshall({ userId, habitId }),
     ConditionExpression:
-      "attribute_exists(userId) AND attribute_exists(habitId)",
-    ExpressionAttributeNames: { "#checks": "checks", "#day": date },
+    "attribute_exists(userId) AND attribute_exists(habitId)",
+    ExpressionAttributeNames: { "#checks": "checks", "#day": date }
   };
   if (body.done) {
     command.UpdateExpression = "SET #checks.#day = :yes";
