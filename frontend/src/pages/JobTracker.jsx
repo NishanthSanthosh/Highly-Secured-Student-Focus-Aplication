@@ -19,113 +19,15 @@ const brandSoft = "#ffedd5";
 const brandLine = "#fed7aa";
 const pageBg = "#f7f3f0";
 
-const jobStatuses = [
-  { id: "saved", label: "Saved" },
-  { id: "applied", label: "Applied" },
-  { id: "interview", label: "Interview" },
-  { id: "offer", label: "Offer" },
-  { id: "rejected", label: "Rejected" },
-];
-
 const jobStatusOptions = createListCollection({
-  items: jobStatuses.map(function (status) {
-    return { label: status.label, value: status.id };
-  }),
+  items: [
+    { label: "Saved", value: "saved" },
+    { label: "Applied", value: "applied" },
+    { label: "Interview", value: "interview" },
+    { label: "Offer", value: "offer" },
+    { label: "Rejected", value: "rejected" },
+  ],
 });
-
-function textOrBlank(value) {
-  if (value === undefined || value === null) {
-    return "";
-  }
-  return String(value);
-}
-
-function jobFromApi(job) {
-  let status = "saved";
-  for (let i = 0; i < jobStatuses.length; i++) {
-    if (jobStatuses[i].id === job.status) {
-      status = job.status;
-    }
-  }
-  return {
-    id: String(job.jobId),
-    company: textOrBlank(job.company),
-    role: textOrBlank(job.role),
-    link: textOrBlank(job.link),
-    status: status,
-  };
-}
-
-async function apiGetJobs() {
-  const data = await apiRequest("/jobs", {}, "Could not load jobs");
-  if (Array.isArray(data) === false) {
-    return [];
-  }
-  const list = [];
-  for (let i = 0; i < data.length; i++) {
-    list.push(jobFromApi(data[i]));
-  }
-  return list;
-}
-
-function apiCreateJob(job) {
-  return apiRequest(
-    "/jobs",
-    {
-      method: "POST",
-      body: JSON.stringify({
-        jobId: job.id,
-        company: job.company,
-        role: job.role,
-        link: job.link,
-        status: job.status,
-      }),
-    },
-    "Could not save job",
-  );
-}
-
-function apiUpdateJob(job) {
-  return apiRequest(
-    "/jobs/" + encodeURIComponent(job.id),
-    {
-      method: "PATCH",
-      body: JSON.stringify({
-        company: job.company,
-        role: job.role,
-        link: job.link,
-        status: job.status,
-      }),
-    },
-    "Could not save job",
-  );
-}
-
-function apiDeleteJob(id) {
-  return apiRequest(
-    "/jobs/" + encodeURIComponent(id),
-    { method: "DELETE" },
-    "Could not delete job",
-  );
-}
-
-function isBlankJob(job) {
-  return job.company.trim() === "" && job.role.trim() === "";
-}
-
-function nextJobId(list) {
-  let biggestId = 0;
-  for (let i = 0; i < list.length; i++) {
-    const match = String(list[i].id).match(/^job-(\d+)$/);
-    if (match !== null) {
-      const num = Number(match[1]);
-      if (num > biggestId) {
-        biggestId = num;
-      }
-    }
-  }
-  return "job-" + (biggestId + 1);
-}
 
 const inlineInputStyle = {
   width: "100%",
@@ -154,13 +56,6 @@ const bodyCell = {
   verticalAlign: "middle",
 };
 
-function linkHref(value) {
-  if (value.startsWith("http")) {
-    return value;
-  }
-  return "https://" + value;
-}
-
 export default function JobTracker() {
   const auth = useAuth();
   const username = usernameFromUser(auth.user);
@@ -169,7 +64,9 @@ export default function JobTracker() {
 
   const [jobs, setJobs] = useState(cached === undefined ? [] : cached.jobs);
   const [savedIds, setSavedIds] = useState(
-    cached === undefined || cached.savedIds === undefined ? {} : cached.savedIds,
+    cached === undefined || cached.savedIds === undefined
+      ? {}
+      : cached.savedIds,
   );
   const [loading, setLoading] = useState(cached === undefined);
   const [ready, setReady] = useState(cached !== undefined);
@@ -183,15 +80,45 @@ export default function JobTracker() {
 
     async function load() {
       try {
-        const saved = await apiGetJobs();
+        const data = await apiRequest("/jobs", {}, "Could not load jobs");
         if (cancelled) {
           return;
         }
+
+        const list = [];
         const ids = {};
-        for (let i = 0; i < saved.length; i++) {
-          ids[saved[i].id] = true;
+        if (Array.isArray(data)) {
+          for (let i = 0; i < data.length; i++) {
+            const item = data[i];
+            let status = "saved";
+            for (let j = 0; j < jobStatusOptions.items.length; j++) {
+              if (jobStatusOptions.items[j].value === item.status) {
+                status = item.status;
+              }
+            }
+
+            const job = {
+              id: String(item.jobId),
+              company:
+                item.company === undefined || item.company === null
+                  ? ""
+                  : String(item.company),
+              role:
+                item.role === undefined || item.role === null
+                  ? ""
+                  : String(item.role),
+              link:
+                item.link === undefined || item.link === null
+                  ? ""
+                  : String(item.link),
+              status: status,
+            };
+            list.push(job);
+            ids[job.id] = true;
+          }
         }
-        setJobs(saved);
+
+        setJobs(list);
         setSavedIds(ids);
         setReady(true);
         setLoading(false);
@@ -216,14 +143,36 @@ export default function JobTracker() {
   }, [jobs, savedIds, cacheKey, ready]);
 
   async function saveJob(job, nextSavedIds) {
-    if (isBlankJob(job)) {
+    if (job.company.trim() === "" && job.role.trim() === "") {
       return nextSavedIds;
     }
+
+    const body = {
+      company: job.company,
+      role: job.role,
+      link: job.link,
+      status: job.status,
+    };
+
     if (nextSavedIds[job.id] === true) {
-      await apiUpdateJob(job);
+      await apiRequest(
+        "/jobs/" + encodeURIComponent(job.id),
+        { method: "PATCH", body: JSON.stringify(body) },
+        "Could not save job",
+      );
       return nextSavedIds;
     }
-    await apiCreateJob(job);
+
+    await apiRequest(
+      "/jobs",
+      {
+        method: "POST",
+        body: JSON.stringify(
+          Object.assign({}, body, { jobId: job.id }),
+        ),
+      },
+      "Could not save job",
+    );
     const updated = Object.assign({}, nextSavedIds);
     updated[job.id] = true;
     return updated;
@@ -259,7 +208,7 @@ export default function JobTracker() {
     }
     setJobs(nextJobs);
 
-    if (isBlankJob(updatedJob)) {
+    if (updatedJob.company.trim() === "" && updatedJob.role.trim() === "") {
       return;
     }
 
@@ -298,7 +247,7 @@ export default function JobTracker() {
     }
     setJobs(nextJobs);
 
-    if (isBlankJob(updatedJob)) {
+    if (updatedJob.company.trim() === "" && updatedJob.role.trim() === "") {
       return;
     }
 
@@ -325,7 +274,8 @@ export default function JobTracker() {
     }
     setEditingId(job.id);
     setEditingField(field);
-    setEditValue(textOrBlank(job[field]));
+    const value = job[field];
+    setEditValue(value === undefined || value === null ? "" : String(value));
   }
 
   function finishEdit() {
@@ -337,8 +287,19 @@ export default function JobTracker() {
   }
 
   function addJob() {
+    let biggestId = 0;
+    for (let i = 0; i < jobs.length; i++) {
+      const match = String(jobs[i].id).match(/^job-(\d+)$/);
+      if (match !== null) {
+        const num = Number(match[1]);
+        if (num > biggestId) {
+          biggestId = num;
+        }
+      }
+    }
+
     const job = {
-      id: nextJobId(jobs),
+      id: "job-" + (biggestId + 1),
       company: "",
       role: "",
       link: "",
@@ -370,7 +331,11 @@ export default function JobTracker() {
     setSavedIds(nextSaved);
 
     try {
-      await apiDeleteJob(jobId);
+      await apiRequest(
+        "/jobs/" + encodeURIComponent(jobId),
+        { method: "DELETE" },
+        "Could not delete job",
+      );
       setErrorText("");
     } catch (err) {
       setJobs(previousJobs);
@@ -379,189 +344,14 @@ export default function JobTracker() {
     }
   }
 
-  function renderStatusSelect(job) {
-    return (
-      <Select.Root
-        collection={jobStatusOptions}
-        value={[job.status]}
-        onValueChange={function (details) {
-          const nextStatus = details.value[0];
-          if (nextStatus === undefined || nextStatus === "") {
-            return;
-          }
-          changeStatus(job.id, nextStatus);
-        }}
-        width="100%"
-      >
-        <Select.HiddenSelect />
-        <Select.Control>
-          <Select.Trigger
-            aria-label="Job status"
-            width="100%"
-            padding="0.35rem 0.45rem"
-            borderRadius="6px"
-            border={"1px solid " + brandLine}
-            background="white"
-            color="#1f2937"
-            fontSize="13px"
-          >
-            <Select.ValueText />
-          </Select.Trigger>
-        </Select.Control>
-        <Select.Positioner>
-          <Select.Content>
-            {jobStatusOptions.items.map(function (item) {
-              return (
-                <Select.Item item={item} key={item.value}>
-                  <Select.ItemText>{item.label}</Select.ItemText>
-                </Select.Item>
-              );
-            })}
-          </Select.Content>
-        </Select.Positioner>
-      </Select.Root>
-    );
-  }
-
-  function renderCell(job, field, placeholder) {
-    const isEditing = editingId === job.id && editingField === field;
-    if (isEditing) {
-      return (
-        <Input
-          style={inlineInputStyle}
-          value={editValue}
-          placeholder={placeholder}
-          autoFocus
-          onChange={function (event) {
-            setEditValue(event.target.value);
-          }}
-          onBlur={finishEdit}
-          onKeyDown={function (event) {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              finishEdit();
-            }
-            if (event.key === "Escape") {
-              event.preventDefault();
-              closeEdit();
-            }
-          }}
-        />
-      );
-    }
-
-    const value = textOrBlank(job[field]);
-    if (field === "link" && value !== "") {
-      return (
-        <Link
-          href={linkHref(value)}
-          target="_blank"
-          rel="noreferrer"
-          color={brand}
-          fontSize="sm"
-          overflow="hidden"
-          textOverflow="ellipsis"
-          whiteSpace="nowrap"
-          display="block"
-          maxWidth="220px"
-          onDoubleClick={function () {
-            startEdit(job, field);
-          }}
-        >
-          {value}
-        </Link>
-      );
-    }
-
-    let color = "#1f2937";
-    let text = value;
-    if (value === "") {
-      color = "#9ca3af";
-      text = placeholder;
-    }
-
-    return (
-      <Box
-        fontSize="sm"
-        fontWeight={field === "company" ? "600" : "500"}
-        color={color}
-        cursor="text"
-        borderRadius="6px"
-        padding="0.2rem 0.15rem"
-        _hover={{ background: brandSoft }}
-        onClick={function () {
-          startEdit(job, field);
-        }}
-      >
-        {text}
-      </Box>
-    );
-  }
-
-  function renderJobRows() {
-    if (jobs.length === 0) {
-      return (
-        <Table.Row>
-          <Table.Cell
-            colSpan={5}
-            style={{
-              ...bodyCell,
-              textAlign: "center",
-              color: "#9ca3af",
-              fontSize: "14px",
-            }}
-          >
-            {loading ? "Loading jobs..." : "No jobs yet. Click Add job."}
-          </Table.Cell>
-        </Table.Row>
-      );
-    }
-
-    const rows = [];
-    for (let i = 0; i < jobs.length; i++) {
-      const job = jobs[i];
-      rows.push(
-        <Table.Row key={job.id}>
-          <Table.Cell style={bodyCell}>
-            {renderCell(job, "company", "Company")}
-          </Table.Cell>
-          <Table.Cell style={bodyCell}>
-            {renderCell(job, "role", "Role")}
-          </Table.Cell>
-          <Table.Cell style={bodyCell}>
-            {renderCell(job, "link", "Add link")}
-          </Table.Cell>
-          <Table.Cell style={bodyCell}>{renderStatusSelect(job)}</Table.Cell>
-          <Table.Cell style={{ ...bodyCell, textAlign: "center" }}>
-            <Button
-              variant="plain"
-              minWidth="auto"
-              height="auto"
-              padding="0"
-              fontSize="lg"
-              lineHeight="1"
-              color="#9ca3af"
-              aria-label="Delete job"
-              onClick={function () {
-                deleteJob(job.id);
-              }}
-            >
-              x
-            </Button>
-          </Table.Cell>
-        </Table.Row>,
-      );
-    }
-    return rows;
-  }
-
   return (
     <Box background={pageBg}>
-      {errorText === "" ? null : (
+      {errorText !== "" && (
         <Box color="#b42318" fontSize="sm" marginBottom="0.75rem">
           {errorText}
         </Box>
       )}
+
       <Flex align="center" justify="flex-end" marginBottom="0.85rem">
         <Button
           variant="plain"
@@ -588,16 +378,266 @@ export default function JobTracker() {
         <Table.Root width="100%" style={{ borderCollapse: "collapse" }}>
           <Table.Header background={brandSoft}>
             <Table.Row>
-              <Table.ColumnHeader style={headerCell}>Company</Table.ColumnHeader>
+              <Table.ColumnHeader style={headerCell}>
+                Company
+              </Table.ColumnHeader>
               <Table.ColumnHeader style={headerCell}>Role</Table.ColumnHeader>
               <Table.ColumnHeader style={headerCell}>Link</Table.ColumnHeader>
-              <Table.ColumnHeader style={{ ...headerCell, width: "150px" }}>
+              <Table.ColumnHeader
+                style={Object.assign({}, headerCell, { width: "150px" })}
+              >
                 Status
               </Table.ColumnHeader>
-              <Table.ColumnHeader style={{ ...headerCell, width: "48px" }} />
+              <Table.ColumnHeader
+                style={Object.assign({}, headerCell, { width: "48px" })}
+              />
             </Table.Row>
           </Table.Header>
-          <Table.Body>{renderJobRows()}</Table.Body>
+          <Table.Body>
+            {jobs.length === 0 ? (
+              <Table.Row>
+                <Table.Cell
+                  colSpan={5}
+                  style={Object.assign({}, bodyCell, {
+                    textAlign: "center",
+                    color: "#9ca3af",
+                    fontSize: "14px",
+                  })}
+                >
+                  {loading ? "Loading jobs..." : "No jobs yet. Click Add job."}
+                </Table.Cell>
+              </Table.Row>
+            ) : (
+              jobs.map(function (job) {
+                const editingCompany =
+                  editingId === job.id && editingField === "company";
+                const editingRole =
+                  editingId === job.id && editingField === "role";
+                const editingLink =
+                  editingId === job.id && editingField === "link";
+                const linkValue =
+                  job.link === undefined || job.link === null
+                    ? ""
+                    : String(job.link);
+                const linkHref = linkValue.startsWith("http")
+                  ? linkValue
+                  : "https://" + linkValue;
+
+                return (
+                  <Table.Row key={job.id}>
+                    <Table.Cell style={bodyCell}>
+                      {editingCompany ? (
+                        <Input
+                          style={inlineInputStyle}
+                          value={editValue}
+                          placeholder="Company"
+                          autoFocus
+                          onChange={function (event) {
+                            setEditValue(event.target.value);
+                          }}
+                          onBlur={finishEdit}
+                          onKeyDown={function (event) {
+                            if (event.key === "Enter") {
+                              event.preventDefault();
+                              finishEdit();
+                            }
+                            if (event.key === "Escape") {
+                              event.preventDefault();
+                              closeEdit();
+                            }
+                          }}
+                        />
+                      ) : (
+                        <Box
+                          fontSize="sm"
+                          fontWeight="600"
+                          color={
+                            job.company === "" ? "#9ca3af" : "#1f2937"
+                          }
+                          cursor="text"
+                          borderRadius="6px"
+                          padding="0.2rem 0.15rem"
+                          _hover={{ background: brandSoft }}
+                          onClick={function () {
+                            startEdit(job, "company");
+                          }}
+                        >
+                          {job.company === "" ? "Company" : job.company}
+                        </Box>
+                      )}
+                    </Table.Cell>
+
+                    <Table.Cell style={bodyCell}>
+                      {editingRole ? (
+                        <Input
+                          style={inlineInputStyle}
+                          value={editValue}
+                          placeholder="Role"
+                          autoFocus
+                          onChange={function (event) {
+                            setEditValue(event.target.value);
+                          }}
+                          onBlur={finishEdit}
+                          onKeyDown={function (event) {
+                            if (event.key === "Enter") {
+                              event.preventDefault();
+                              finishEdit();
+                            }
+                            if (event.key === "Escape") {
+                              event.preventDefault();
+                              closeEdit();
+                            }
+                          }}
+                        />
+                      ) : (
+                        <Box
+                          fontSize="sm"
+                          fontWeight="500"
+                          color={job.role === "" ? "#9ca3af" : "#1f2937"}
+                          cursor="text"
+                          borderRadius="6px"
+                          padding="0.2rem 0.15rem"
+                          _hover={{ background: brandSoft }}
+                          onClick={function () {
+                            startEdit(job, "role");
+                          }}
+                        >
+                          {job.role === "" ? "Role" : job.role}
+                        </Box>
+                      )}
+                    </Table.Cell>
+
+                    <Table.Cell style={bodyCell}>
+                      {editingLink ? (
+                        <Input
+                          style={inlineInputStyle}
+                          value={editValue}
+                          placeholder="Add link"
+                          autoFocus
+                          onChange={function (event) {
+                            setEditValue(event.target.value);
+                          }}
+                          onBlur={finishEdit}
+                          onKeyDown={function (event) {
+                            if (event.key === "Enter") {
+                              event.preventDefault();
+                              finishEdit();
+                            }
+                            if (event.key === "Escape") {
+                              event.preventDefault();
+                              closeEdit();
+                            }
+                          }}
+                        />
+                      ) : linkValue !== "" ? (
+                        <Link
+                          href={linkHref}
+                          target="_blank"
+                          rel="noreferrer"
+                          color={brand}
+                          fontSize="sm"
+                          overflow="hidden"
+                          textOverflow="ellipsis"
+                          whiteSpace="nowrap"
+                          display="block"
+                          maxWidth="220px"
+                          onDoubleClick={function () {
+                            startEdit(job, "link");
+                          }}
+                        >
+                          {linkValue}
+                        </Link>
+                      ) : (
+                        <Box
+                          fontSize="sm"
+                          fontWeight="500"
+                          color="#9ca3af"
+                          cursor="text"
+                          borderRadius="6px"
+                          padding="0.2rem 0.15rem"
+                          _hover={{ background: brandSoft }}
+                          onClick={function () {
+                            startEdit(job, "link");
+                          }}
+                        >
+                          Add link
+                        </Box>
+                      )}
+                    </Table.Cell>
+
+                    <Table.Cell style={bodyCell}>
+                      <Select.Root
+                        collection={jobStatusOptions}
+                        value={[job.status]}
+                        onValueChange={function (details) {
+                          const nextStatus = details.value[0];
+                          if (
+                            nextStatus === undefined ||
+                            nextStatus === ""
+                          ) {
+                            return;
+                          }
+                          changeStatus(job.id, nextStatus);
+                        }}
+                        width="100%"
+                      >
+                        <Select.HiddenSelect />
+                        <Select.Control>
+                          <Select.Trigger
+                            aria-label="Job status"
+                            width="100%"
+                            padding="0.35rem 0.45rem"
+                            borderRadius="6px"
+                            border={"1px solid " + brandLine}
+                            background="white"
+                            color="#1f2937"
+                            fontSize="13px"
+                          >
+                            <Select.ValueText />
+                          </Select.Trigger>
+                        </Select.Control>
+                        <Select.Positioner>
+                          <Select.Content>
+                            {jobStatusOptions.items.map(function (item) {
+                              return (
+                                <Select.Item item={item} key={item.value}>
+                                  <Select.ItemText>
+                                    {item.label}
+                                  </Select.ItemText>
+                                </Select.Item>
+                              );
+                            })}
+                          </Select.Content>
+                        </Select.Positioner>
+                      </Select.Root>
+                    </Table.Cell>
+
+                    <Table.Cell
+                      style={Object.assign({}, bodyCell, {
+                        textAlign: "center",
+                      })}
+                    >
+                      <Button
+                        variant="plain"
+                        minWidth="auto"
+                        height="auto"
+                        padding="0"
+                        fontSize="lg"
+                        lineHeight="1"
+                        color="#9ca3af"
+                        aria-label="Delete job"
+                        onClick={function () {
+                          deleteJob(job.id);
+                        }}
+                      >
+                        x
+                      </Button>
+                    </Table.Cell>
+                  </Table.Row>
+                );
+              })
+            )}
+          </Table.Body>
         </Table.Root>
       </Box>
     </Box>

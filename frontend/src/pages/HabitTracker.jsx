@@ -11,429 +11,11 @@ const brandLine = "#fed7aa";
 const pageBg = "#f7f3f0";
 
 const levels = [
-{ name: "Beginner", min: 0 },
-{ name: "Intermediate", min: 21 },
-{ name: "Advanced", min: 40 },
-{ name: "Pro", min: 90 }];
-
-function storageKey(username) {
-  let owner = username;
-  if (owner === undefined) {
-    owner = "guest";
-  }
-  if (owner === null) {
-    owner = "guest";
-  }
-  if (owner === "") {
-    owner = "guest";
-  }
-  return `student-focus-habits:${owner}`;
-}
-
-function dateKey(date) {
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${date.getFullYear()}-${month}-${day}`;
-}
-
-function parseKey(key) {
-  const [year, month, day] = key.split("-").map(Number);
-  return new Date(year, month - 1, day);
-}
-
-function textOrBlank(value) {
-  if (value === undefined) {
-    return "";
-  }
-  if (value === null) {
-    return "";
-  }
-  return value;
-}
-
-function textOrDash(value) {
-  const text = textOrBlank(value);
-  if (text === "") {
-    return "-";
-  }
-  return text;
-}
-
-function objectOrEmpty(value) {
-  if (value === undefined) {
-    return {};
-  }
-  if (value === null) {
-    return {};
-  }
-  return value;
-}
-
-function addDays(date, days) {
-  const next = new Date(date);
-  next.setDate(next.getDate() + days);
-  return next;
-}
-
-function startOfWeek(offset) {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const day = today.getDay();
-  let mondayOffset = 1 - day;
-  if (day === 0) {
-    mondayOffset = -6;
-  }
-  return addDays(today, mondayOffset + offset * 7);
-}
-
-function todayKey() {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  return dateKey(today);
-}
-
-function habitFromStorage(habit) {
-  const checks = {};
-  const savedChecks = objectOrEmpty(habit.checks);
-  const checkKeys = Object.keys(savedChecks);
-  for (let i = 0; i < checkKeys.length; i++) {
-    const key = checkKeys[i];
-    if (savedChecks[key]) {
-      checks[key] = true;
-    }
-  }
-  return {
-    id: String(habit.id),
-    name: textOrBlank(habit.name),
-    cue: textOrBlank(habit.cue),
-    twoMinute: textOrBlank(habit.twoMinute),
-    identity: textOrBlank(habit.identity),
-    checks
-  };
-}
-
-function loadLegacyHabits(username) {
-  const raw = localStorage.getItem(storageKey(username));
-  if (raw === null) {
-    return [];
-  }
-  if (raw === "") {
-    return [];
-  }
-  try {
-    const list = JSON.parse(raw);
-    if (Array.isArray(list)) {
-      return list.map(habitFromStorage);
-    }
-    return [];
-  } catch {
-    return [];
-  }
-}
-
-function clearLegacyHabits(username) {
-  localStorage.removeItem(storageKey(username));
-}
-
-function habitFromApi(habit) {
-  return habitFromStorage({ ...habit, id: habit.habitId });
-}
-
-function habitBody(habit) {
-  return {
-    habitId: habit.id,
-    name: habit.name,
-    cue: habit.cue,
-    twoMinute: habit.twoMinute,
-    identity: habit.identity,
-    checks: habit.checks
-  };
-}
-
-function newHabitId() {
-  return String(Date.now());
-}
-
-async function apiGetHabits() {
-  const data = await apiRequest("/habits", {}, "Could not load habits");
-  if (Array.isArray(data) === false) {
-    return [];
-  }
-
-  return data.
-  map(habitFromApi).
-  sort((a, b) => b.id.localeCompare(a.id, undefined, { numeric: true }));
-}
-
-function apiCreateHabit(habit) {
-  return apiRequest(
-    "/habits",
-    { method: "POST", body: JSON.stringify(habitBody(habit)) },
-    "Could not create habit"
-  );
-}
-
-function apiDeleteHabit(id) {
-  return apiRequest(
-    `/habits/${encodeURIComponent(id)}`,
-    { method: "DELETE" },
-    "Could not delete habit"
-  );
-}
-
-function apiSetCheck(id, key, done) {
-  return apiRequest(
-    `/habits/${encodeURIComponent(id)}/checks/${key}`,
-    { method: "PATCH", body: JSON.stringify({ done }) },
-    "Could not save check-in"
-  );
-}
-
-function streakCount(checks) {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  let cursor = new Date(today);
-  const todayIsChecked = checks[dateKey(cursor)] === true;
-  if (todayIsChecked === false) {
-    cursor = addDays(cursor, -1);
-  }
-  let count = 0;
-  while (checks[dateKey(cursor)] === true) {
-    count += 1;
-    cursor = addDays(cursor, -1);
-  }
-  return count;
-}
-
-function isComeback(checks, key) {
-  const chosenDayIsChecked = checks[key] === true;
-  if (chosenDayIsChecked === false) {
-    return false;
-  }
-  const day = parseKey(key);
-  const yesterday = dateKey(addDays(day, -1));
-  const before = dateKey(addDays(day, -2));
-  if (checks[yesterday] === true) {
-    return false;
-  }
-  if (checks[before] === true) {
-    return true;
-  }
-  return false;
-}
-
-function needsComeback(checks) {
-  const hasHistory = hasAnyCheckedDay(checks);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  if (hasHistory === false) {
-    return false;
-  }
-  if (checks[dateKey(today)] === true) {
-    return false;
-  }
-  if (checks[dateKey(addDays(today, -1))] === true) {
-    return false;
-  }
-  return true;
-}
-
-function hasAnyCheckedDay(checks) {
-  for (const done of Object.values(checks)) {
-    if (done === true) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function pointsForStreakDay(day) {
-  if (day <= 10) {
-    return 1;
-  }
-  if (day <= 21) {
-    return 2;
-  }
-  if (day <= 40) {
-    return 3;
-  }
-  return 5;
-}
-
-function habitPoints(habit) {
-  const dates = [];
-  for (const key of Object.keys(habit.checks)) {
-    if (habit.checks[key] === true) {
-      dates.push(key);
-    }
-  }
-  dates.sort();
-  let points = 0;
-  let streakDay = 0;
-  let previous = "";
-
-  for (const key of dates) {
-    let continues = false;
-    const missingPreviousDate = previous === "";
-    if (missingPreviousDate === false) {
-      const nextExpectedDay = dateKey(addDays(parseKey(previous), 1));
-      if (nextExpectedDay === key) {
-        continues = true;
-      }
-    }
-    if (continues === true) {
-      streakDay += 1;
-    } else {
-      streakDay = 1;
-    }
-    points += pointsForStreakDay(streakDay);
-    previous = key;
-  }
-
-  return points;
-}
-
-function levelFor(days) {
-  let current = levels[0];
-  for (const level of levels) {
-    if (days >= level.min) {
-      current = level;
-    }
-  }
-  const next = levels.find((level) => level.min > days);
-  let nextLevel = null;
-  const missingNextLevel = next === undefined;
-  if (missingNextLevel === false) {
-    nextLevel = next.min;
-  }
-  return { name: current.name, next: nextLevel };
-}
-
-function totalPointsFor(habits) {
-  let total = 0;
-  for (const habit of habits) {
-    total += habitPoints(habit);
-  }
-  return total;
-}
-
-function bestStreakFor(habits) {
-  let best = 0;
-  for (const habit of habits) {
-    best = Math.max(best, streakCount(habit.checks));
-  }
-  return best;
-}
-
-function habitsDoneToday(habits, today) {
-  let total = 0;
-  for (const habit of habits) {
-    if (habit.checks[today] === true) {
-      total += 1;
-    }
-  }
-  return total;
-}
-
-function comebackCountFor(habits) {
-  let total = 0;
-  for (const habit of habits) {
-    for (const key of Object.keys(habit.checks)) {
-      if (isComeback(habit.checks, key)) {
-        total += 1;
-      }
-    }
-  }
-  return total;
-}
-
-function currentUsername(user) {
-  return usernameFromUser(user);
-}
-
-function levelHint(level, bestStreak) {
-  if (level.next === null) {
-    return "Pro";
-  }
-  return `${level.next - bestStreak} days to next level`;
-}
-
-function todayScore(doneToday, habits) {
-  return `${doneToday}/${habits.length}`;
-}
-
-function todayHeaderBackground(key, today) {
-  if (key === today) {
-    return "#fed7aa";
-  }
-  return undefined;
-}
-
-function todayCellBackground(key, today) {
-  if (key === today) {
-    return "#fff7ed";
-  }
-  return undefined;
-}
-
-function identityText(identity) {
-  if (identity === "") {
-    return "-";
-  }
-  return `I am someone who ${identity}`;
-}
-
-function dayState(checks, key, today) {
-  const done = checks[key] === true;
-  let missed = false;
-  if (done === false) {
-    if (key < today) {
-      missed = true;
-    }
-  }
-  return { done, missed };
-}
-
-function dayButtonBorder(done, missed) {
-  if (done === true) {
-    return "#16a34a";
-  }
-  if (missed === true) {
-    return "#dc2626";
-  }
-  return brandLine;
-}
-
-function dayButtonBackground(done, missed) {
-  if (done === true) {
-    return "#16a34a";
-  }
-  if (missed === true) {
-    return "#dc2626";
-  }
-  return "white";
-}
-
-function dayButtonText(done, missed) {
-  if (done === true) {
-    return "\u2713";
-  }
-  if (missed === true) {
-    return "x";
-  }
-  return "";
-}
-
-function warningBox(warn) {
-  if (warn === false) {
-    return null;
-  }
-  return (
-    <Box fontSize="11px" color={brand} marginTop="0.2rem">
-      Never miss twice. Do the 2-minute version.
-    </Box>);
-
-}
+  { name: "Beginner", min: 0 },
+  { name: "Intermediate", min: 21 },
+  { name: "Advanced", min: 40 },
+  { name: "Pro", min: 90 },
+];
 
 const headerCell = {
   textAlign: "left",
@@ -443,31 +25,31 @@ const headerCell = {
   textTransform: "uppercase",
   color: "#4b5563",
   padding: "0.7rem 0.65rem",
-  borderBottom: `1px solid ${brandLine}`,
-  whiteSpace: "nowrap"
+  borderBottom: "1px solid " + brandLine,
+  whiteSpace: "nowrap",
 };
 
 const bodyCell = {
   padding: "0.65rem",
-  borderBottom: `1px solid ${brandLine}`,
+  borderBottom: "1px solid " + brandLine,
   verticalAlign: "middle",
-  fontSize: "14px"
+  fontSize: "14px",
 };
 
 const fieldStyle = {
   width: "100%",
   padding: "0.4rem 0.5rem",
   borderRadius: "6px",
-  border: `1px solid ${brandLine}`,
+  border: "1px solid " + brandLine,
   background: "white",
   fontSize: "13px",
-  outline: "none"
+  outline: "none",
 };
 
 export default function HabitTracker() {
   const auth = useAuth();
-  const username = currentUsername(auth.user);
-  const cacheKey = `habits:${username}`;
+  const username = usernameFromUser(auth.user);
+  const cacheKey = "habits:" + username;
   const cachedHabits = peekCache(cacheKey);
 
   const [habits, setHabits] = useState(
@@ -489,14 +71,63 @@ export default function HabitTracker() {
 
     async function load() {
       try {
-        const saved = await apiGetHabits();
+        const data = await apiRequest("/habits", {}, "Could not load habits");
         if (cancelled) {
           return;
         }
-        setHabits(saved);
+
+        const list = [];
+        if (Array.isArray(data)) {
+          for (let i = 0; i < data.length; i++) {
+            const item = data[i];
+            const checks = {};
+            const savedChecks =
+              item.checks === undefined || item.checks === null
+                ? {}
+                : item.checks;
+            const checkKeys = Object.keys(savedChecks);
+            for (let j = 0; j < checkKeys.length; j++) {
+              const key = checkKeys[j];
+              if (savedChecks[key]) {
+                checks[key] = true;
+              }
+            }
+            list.push({
+              id: String(item.habitId),
+              name:
+                item.name === undefined || item.name === null
+                  ? ""
+                  : String(item.name),
+              cue:
+                item.cue === undefined || item.cue === null
+                  ? ""
+                  : String(item.cue),
+              twoMinute:
+                item.twoMinute === undefined || item.twoMinute === null
+                  ? ""
+                  : String(item.twoMinute),
+              identity:
+                item.identity === undefined || item.identity === null
+                  ? ""
+                  : String(item.identity),
+              checks: checks,
+            });
+          }
+        }
+
+        list.sort(function (a, b) {
+          return b.id.localeCompare(a.id, undefined, { numeric: true });
+        });
+
+        setHabits(list);
         setReady(true);
         setLoading(false);
-        clearLegacyHabits(username);
+
+        let owner = username;
+        if (owner === undefined || owner === null || owner === "") {
+          owner = "guest";
+        }
+        localStorage.removeItem("student-focus-habits:" + owner);
       } catch (err) {
         if (cancelled === false) {
           setLoading(false);
@@ -506,7 +137,7 @@ export default function HabitTracker() {
     }
 
     load();
-    return () => {
+    return function () {
       cancelled = true;
     };
   }, [username]);
@@ -517,25 +148,156 @@ export default function HabitTracker() {
     }
   }, [habits, cacheKey, ready]);
 
+  function dateKey(date) {
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    return date.getFullYear() + "-" + month + "-" + day;
+  }
+
+  function addDays(date, days) {
+    const next = new Date(date);
+    next.setDate(next.getDate() + days);
+    return next;
+  }
+
+  function parseKey(key) {
+    const parts = key.split("-");
+    return new Date(
+      Number(parts[0]),
+      Number(parts[1]) - 1,
+      Number(parts[2]),
+    );
+  }
+
+  function streakCount(checks) {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    let cursor = new Date(today);
+    if (checks[dateKey(cursor)] !== true) {
+      cursor = addDays(cursor, -1);
+    }
+    let count = 0;
+    while (checks[dateKey(cursor)] === true) {
+      count = count + 1;
+      cursor = addDays(cursor, -1);
+    }
+    return count;
+  }
+
+  function habitPoints(habit) {
+    const dates = [];
+    const keys = Object.keys(habit.checks);
+    for (let i = 0; i < keys.length; i++) {
+      if (habit.checks[keys[i]] === true) {
+        dates.push(keys[i]);
+      }
+    }
+    dates.sort();
+
+    let points = 0;
+    let streakDay = 0;
+    let previous = "";
+    for (let i = 0; i < dates.length; i++) {
+      const key = dates[i];
+      let continues = false;
+      if (previous !== "") {
+        if (dateKey(addDays(parseKey(previous), 1)) === key) {
+          continues = true;
+        }
+      }
+      if (continues) {
+        streakDay = streakDay + 1;
+      } else {
+        streakDay = 1;
+      }
+
+      let dayPoints = 5;
+      if (streakDay <= 10) {
+        dayPoints = 1;
+      } else if (streakDay <= 21) {
+        dayPoints = 2;
+      } else if (streakDay <= 40) {
+        dayPoints = 3;
+      }
+      points = points + dayPoints;
+      previous = key;
+    }
+    return points;
+  }
+
+  function needsComeback(checks) {
+    let hasHistory = false;
+    const keys = Object.keys(checks);
+    for (let i = 0; i < keys.length; i++) {
+      if (checks[keys[i]] === true) {
+        hasHistory = true;
+      }
+    }
+    if (hasHistory === false) {
+      return false;
+    }
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    if (checks[dateKey(today)] === true) {
+      return false;
+    }
+    if (checks[dateKey(addDays(today, -1))] === true) {
+      return false;
+    }
+    return true;
+  }
+
+  function isComeback(checks, key) {
+    if (checks[key] !== true) {
+      return false;
+    }
+    const day = parseKey(key);
+    const yesterday = dateKey(addDays(day, -1));
+    const before = dateKey(addDays(day, -2));
+    if (checks[yesterday] === true) {
+      return false;
+    }
+    if (checks[before] === true) {
+      return true;
+    }
+    return false;
+  }
+
   async function addHabit() {
     const name = draft.name.trim();
     if (name === "") {
       return;
     }
-    const habit = habitFromStorage({
-      id: newHabitId(),
+
+    const habit = {
+      id: String(Date.now()),
       name: name,
       cue: draft.cue.trim(),
       twoMinute: draft.twoMinute.trim(),
       identity: draft.identity.trim(),
       checks: {},
-    });
+    };
     const previous = habits;
     setHabits([habit].concat(habits));
     setDraft({ name: "", cue: "", twoMinute: "", identity: "" });
 
     try {
-      await apiCreateHabit(habit);
+      await apiRequest(
+        "/habits",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            habitId: habit.id,
+            name: habit.name,
+            cue: habit.cue,
+            twoMinute: habit.twoMinute,
+            identity: habit.identity,
+            checks: habit.checks,
+          }),
+        },
+        "Could not create habit",
+      );
       setErrorText("");
     } catch (err) {
       setHabits(previous);
@@ -554,31 +316,16 @@ export default function HabitTracker() {
     setHabits(next);
 
     try {
-      await apiDeleteHabit(id);
+      await apiRequest(
+        "/habits/" + encodeURIComponent(id),
+        { method: "DELETE" },
+        "Could not delete habit",
+      );
       setErrorText("");
     } catch (err) {
       setHabits(previous);
       setErrorText(errorMessage(err, "Could not delete habit"));
     }
-  }
-
-  function updateCheckLocal(list, id, key, done) {
-    const next = [];
-    for (let i = 0; i < list.length; i++) {
-      const habit = list[i];
-      if (habit.id !== id) {
-        next.push(habit);
-        continue;
-      }
-      const checks = Object.assign({}, habit.checks);
-      if (done) {
-        checks[key] = true;
-      } else {
-        delete checks[key];
-      }
-      next.push(Object.assign({}, habit, { checks: checks }));
-    }
-    return next;
   }
 
   async function toggleDay(id, key) {
@@ -594,10 +341,29 @@ export default function HabitTracker() {
 
     const done = habit.checks[key] !== true;
     const previous = habits;
-    setHabits(updateCheckLocal(habits, id, key, done));
+    const next = [];
+    for (let i = 0; i < habits.length; i++) {
+      const item = habits[i];
+      if (item.id !== id) {
+        next.push(item);
+        continue;
+      }
+      const checks = Object.assign({}, item.checks);
+      if (done) {
+        checks[key] = true;
+      } else {
+        delete checks[key];
+      }
+      next.push(Object.assign({}, item, { checks: checks }));
+    }
+    setHabits(next);
 
     try {
-      await apiSetCheck(id, key, done);
+      await apiRequest(
+        "/habits/" + encodeURIComponent(id) + "/checks/" + key,
+        { method: "PATCH", body: JSON.stringify({ done: done }) },
+        "Could not save check-in",
+      );
       setErrorText("");
     } catch (err) {
       setHabits(previous);
@@ -605,209 +371,281 @@ export default function HabitTracker() {
     }
   }
 
-  const weekStart = startOfWeek(weekOffset);
-  const days = Array.from({ length: 7 }, (_, index) =>
-  addDays(weekStart, index)
-  );
-  const today = todayKey();
-  const totalPoints = totalPointsFor(habits);
-  const bestStreak = bestStreakFor(habits);
-  const level = levelFor(bestStreak);
-  const doneToday = habitsDoneToday(habits, today);
-  const comebacks = comebackCountFor(habits);
-
-  function renderEmptyHabitRow() {
-    return (
-      <Table.Row>
-        <Table.Cell
-          colSpan={13}
-          style={{ ...bodyCell, textAlign: "center", color: "#9ca3af" }}>
-          
-          {loading ? "Loading habits..." : "Add a small habit you can finish in two minutes."}
-        </Table.Cell>
-      </Table.Row>);
-
+  const now = new Date();
+  now.setHours(0, 0, 0, 0);
+  const dayOfWeek = now.getDay();
+  let mondayOffset = 1 - dayOfWeek;
+  if (dayOfWeek === 0) {
+    mondayOffset = -6;
   }
+  const weekStart = addDays(now, mondayOffset + weekOffset * 7);
+  const days = [];
+  for (let i = 0; i < 7; i++) {
+    days.push(addDays(weekStart, i));
+  }
+  const today = dateKey(now);
 
-  function renderHabitRow(habit) {
+  let totalPoints = 0;
+  let bestStreak = 0;
+  let doneToday = 0;
+  let comebacks = 0;
+  for (let i = 0; i < habits.length; i++) {
+    const habit = habits[i];
+    totalPoints = totalPoints + habitPoints(habit);
     const streak = streakCount(habit.checks);
-    const warn = needsComeback(habit.checks);
-
-    return (
-      <Table.Row key={habit.id}>
-        <Table.Cell style={bodyCell}>
-          <Box fontWeight="700" color="#1f2937">
-            {habit.name}
-          </Box>
-          {warningBox(warn)}
-        </Table.Cell>
-        <Table.Cell style={{ ...bodyCell, color: "#4b5563" }}>
-          {textOrDash(habit.cue)}
-        </Table.Cell>
-        <Table.Cell style={{ ...bodyCell, color: "#4b5563" }}>
-          {textOrDash(habit.twoMinute)}
-        </Table.Cell>
-        <Table.Cell style={{ ...bodyCell, color: "#4b5563" }}>
-          {identityText(habit.identity)}
-        </Table.Cell>
-        {days.map((day) => {
-          const key = dateKey(day);
-          const state = dayState(habit.checks, key, today);
-          return (
-            <Table.Cell
-              key={key}
-              style={{
-                ...bodyCell,
-                textAlign: "center",
-                background: todayCellBackground(key, today)
-              }}>
-              
-              <Button
-                variant="plain"
-                width="28px"
-                height="28px"
-                minWidth="28px"
-                padding="0"
-                borderRadius="999px"
-                border={`1.5px solid ${dayButtonBorder(state.done, state.missed)}`}
-                background={dayButtonBackground(state.done, state.missed)}
-                color="white"
-                fontWeight="700"
-                fontSize="14px"
-                lineHeight="1"
-                display="inline-flex"
-                alignItems="center"
-                justifyContent="center"
-                aria-label={`${habit.name} on ${key}`}
-                aria-pressed={state.done}
-                onClick={() => toggleDay(habit.id, key)}>
-                
-                {dayButtonText(state.done, state.missed)}
-              </Button>
-            </Table.Cell>);
-
-        })}
-        <Table.Cell
-          style={{
-            ...bodyCell,
-            textAlign: "center",
-            fontWeight: 700,
-            color: brand
-          }}>
-          
-          {streak}
-        </Table.Cell>
-        <Table.Cell
-          style={{
-            ...bodyCell,
-            textAlign: "center",
-            fontWeight: 700
-          }}>
-          
-          {habitPoints(habit)}
-        </Table.Cell>
-        <Table.Cell style={{ ...bodyCell, textAlign: "center" }}>
-          <Button
-            variant="plain"
-            minWidth="auto"
-            height="auto"
-            padding="0"
-            fontSize="lg"
-            lineHeight="1"
-            color="#9ca3af"
-            aria-label="Delete habit"
-            onClick={() => deleteHabit(habit.id)}>
-            
-            x
-          </Button>
-        </Table.Cell>
-      </Table.Row>);
-
-  }
-
-  function renderHabitRows() {
-    if (habits.length === 0) {
-      return renderEmptyHabitRow();
+    if (streak > bestStreak) {
+      bestStreak = streak;
     }
-    return habits.map((habit) => renderHabitRow(habit));
+    if (habit.checks[today] === true) {
+      doneToday = doneToday + 1;
+    }
+    const checkKeys = Object.keys(habit.checks);
+    for (let j = 0; j < checkKeys.length; j++) {
+      if (isComeback(habit.checks, checkKeys[j])) {
+        comebacks = comebacks + 1;
+      }
+    }
   }
+
+  let levelName = levels[0].name;
+  let nextLevel = null;
+  for (let i = 0; i < levels.length; i++) {
+    if (bestStreak >= levels[i].min) {
+      levelName = levels[i].name;
+    }
+    if (nextLevel === null && levels[i].min > bestStreak) {
+      nextLevel = levels[i].min;
+    }
+  }
+  const levelHint =
+    nextLevel === null
+      ? "Pro"
+      : nextLevel - bestStreak + " days to next level";
 
   return (
     <Box background={pageBg}>
-      {errorText === "" ? null :
-      <Box color="#b42318" fontSize="sm" marginBottom="0.75rem">
+      {errorText !== "" && (
+        <Box color="#b42318" fontSize="sm" marginBottom="0.75rem">
           {errorText}
         </Box>
-      }
+      )}
+
       <Flex gap="0.75rem" wrap="wrap" marginBottom="0.9rem">
-        <ScoreCard
-          label="Identity level"
-          value={level.name}
-          hint="Longest streak" />
-        
-        <ScoreCard
-          label="Points"
-          value={totalPoints}
-          hint={levelHint(level, bestStreak)} />
-        
-        <ScoreCard
-          label="Today"
-          value={todayScore(doneToday, habits)}
-          hint="1% better" />
-        
-        <ScoreCard
-          label="Best streak"
-          value={bestStreak}
-          hint={`${comebacks} comebacks`} />
-        
+        <Box
+          flex="1"
+          minWidth="140px"
+          background="white"
+          border={"1px solid " + brandLine}
+          borderRadius="10px"
+          padding="0.75rem 0.85rem"
+        >
+          <Box
+            fontSize="11px"
+            fontWeight="700"
+            letterSpacing="0.04em"
+            textTransform="uppercase"
+            color="#6b7280"
+          >
+            Identity level
+          </Box>
+          <Box fontSize="xl" fontWeight="800" color={brand} lineHeight="1.2">
+            {levelName}
+          </Box>
+          <Box fontSize="12px" color="#6b7280">
+            Longest streak
+          </Box>
+        </Box>
+
+        <Box
+          flex="1"
+          minWidth="140px"
+          background="white"
+          border={"1px solid " + brandLine}
+          borderRadius="10px"
+          padding="0.75rem 0.85rem"
+        >
+          <Box
+            fontSize="11px"
+            fontWeight="700"
+            letterSpacing="0.04em"
+            textTransform="uppercase"
+            color="#6b7280"
+          >
+            Points
+          </Box>
+          <Box fontSize="xl" fontWeight="800" color={brand} lineHeight="1.2">
+            {totalPoints}
+          </Box>
+          <Box fontSize="12px" color="#6b7280">
+            {levelHint}
+          </Box>
+        </Box>
+
+        <Box
+          flex="1"
+          minWidth="140px"
+          background="white"
+          border={"1px solid " + brandLine}
+          borderRadius="10px"
+          padding="0.75rem 0.85rem"
+        >
+          <Box
+            fontSize="11px"
+            fontWeight="700"
+            letterSpacing="0.04em"
+            textTransform="uppercase"
+            color="#6b7280"
+          >
+            Today
+          </Box>
+          <Box fontSize="xl" fontWeight="800" color={brand} lineHeight="1.2">
+            {doneToday}/{habits.length}
+          </Box>
+          <Box fontSize="12px" color="#6b7280">
+            1% better
+          </Box>
+        </Box>
+
+        <Box
+          flex="1"
+          minWidth="140px"
+          background="white"
+          border={"1px solid " + brandLine}
+          borderRadius="10px"
+          padding="0.75rem 0.85rem"
+        >
+          <Box
+            fontSize="11px"
+            fontWeight="700"
+            letterSpacing="0.04em"
+            textTransform="uppercase"
+            color="#6b7280"
+          >
+            Best streak
+          </Box>
+          <Box fontSize="xl" fontWeight="800" color={brand} lineHeight="1.2">
+            {bestStreak}
+          </Box>
+          <Box fontSize="12px" color="#6b7280">
+            {comebacks} comebacks
+          </Box>
+        </Box>
       </Flex>
 
       <Box
         background="white"
-        border={`1px solid ${brandLine}`}
+        border={"1px solid " + brandLine}
         borderRadius="10px"
         padding="0.85rem"
-        marginBottom="0.85rem">
-        
+        marginBottom="0.85rem"
+      >
         <Box
           fontSize="12px"
           fontWeight="700"
           letterSpacing="0.04em"
           textTransform="uppercase"
           color="#4b5563"
-          marginBottom="0.55rem">
-          
+          marginBottom="0.55rem"
+        >
           New habit
         </Box>
         <Flex gap="0.5rem" wrap="wrap" align="end">
-          <Field
-            label="Habit"
-            value={draft.name}
-            placeholder="Read 10 pages"
-            onChange={(name) => setDraft({ ...draft, name })}
-            onEnter={addHabit} />
-          
-          <Field
-            label="Cue - obvious"
-            value={draft.cue}
-            placeholder="After I sit at my desk"
-            onChange={(cue) => setDraft({ ...draft, cue })}
-            onEnter={addHabit} />
-          
-          <Field
-            label="2 minutes - easy"
-            value={draft.twoMinute}
-            placeholder="Open the book"
-            onChange={(twoMinute) => setDraft({ ...draft, twoMinute })}
-            onEnter={addHabit} />
-          
-          <Field
-            label="I am someone who"
-            value={draft.identity}
-            placeholder="reads every day"
-            onChange={(identity) => setDraft({ ...draft, identity })}
-            onEnter={addHabit} />
-          
+          <Box flex="1" minWidth="160px">
+            <Box fontSize="11px" color="#6b7280" marginBottom="0.2rem">
+              Habit
+            </Box>
+            <Input
+              style={fieldStyle}
+              value={draft.name}
+              placeholder="Read 10 pages"
+              onChange={function (event) {
+                setDraft({
+                  name: event.target.value,
+                  cue: draft.cue,
+                  twoMinute: draft.twoMinute,
+                  identity: draft.identity,
+                });
+              }}
+              onKeyDown={function (event) {
+                if (event.key === "Enter") {
+                  addHabit();
+                }
+              }}
+            />
+          </Box>
+
+          <Box flex="1" minWidth="160px">
+            <Box fontSize="11px" color="#6b7280" marginBottom="0.2rem">
+              Cue - obvious
+            </Box>
+            <Input
+              style={fieldStyle}
+              value={draft.cue}
+              placeholder="After I sit at my desk"
+              onChange={function (event) {
+                setDraft({
+                  name: draft.name,
+                  cue: event.target.value,
+                  twoMinute: draft.twoMinute,
+                  identity: draft.identity,
+                });
+              }}
+              onKeyDown={function (event) {
+                if (event.key === "Enter") {
+                  addHabit();
+                }
+              }}
+            />
+          </Box>
+
+          <Box flex="1" minWidth="160px">
+            <Box fontSize="11px" color="#6b7280" marginBottom="0.2rem">
+              2 minutes - easy
+            </Box>
+            <Input
+              style={fieldStyle}
+              value={draft.twoMinute}
+              placeholder="Open the book"
+              onChange={function (event) {
+                setDraft({
+                  name: draft.name,
+                  cue: draft.cue,
+                  twoMinute: event.target.value,
+                  identity: draft.identity,
+                });
+              }}
+              onKeyDown={function (event) {
+                if (event.key === "Enter") {
+                  addHabit();
+                }
+              }}
+            />
+          </Box>
+
+          <Box flex="1" minWidth="160px">
+            <Box fontSize="11px" color="#6b7280" marginBottom="0.2rem">
+              I am someone who
+            </Box>
+            <Input
+              style={fieldStyle}
+              value={draft.identity}
+              placeholder="reads every day"
+              onChange={function (event) {
+                setDraft({
+                  name: draft.name,
+                  cue: draft.cue,
+                  twoMinute: draft.twoMinute,
+                  identity: event.target.value,
+                });
+              }}
+              onKeyDown={function (event) {
+                if (event.key === "Enter") {
+                  addHabit();
+                }
+              }}
+            />
+          </Box>
+
           <Button
             variant="plain"
             padding="0.45rem 0.85rem"
@@ -817,8 +655,8 @@ export default function HabitTracker() {
             fontSize="sm"
             fontWeight="700"
             _hover={{ background: "#9a3412" }}
-            onClick={addHabit}>
-            
+            onClick={addHabit}
+          >
             Add habit
           </Button>
         </Flex>
@@ -831,19 +669,21 @@ export default function HabitTracker() {
           fontSize="sm"
           color={brand}
           fontWeight="700"
-          onClick={() => setWeekOffset((value) => value - 1)}>
-          
+          onClick={function () {
+            setWeekOffset(weekOffset - 1);
+          }}
+        >
           Previous week
         </Button>
         <Box fontSize="sm" fontWeight="700" color="#1f2937">
           {weekStart.toLocaleDateString(undefined, {
             month: "short",
-            day: "numeric"
+            day: "numeric",
           })}
           {" - "}
           {addDays(weekStart, 6).toLocaleDateString(undefined, {
             month: "short",
-            day: "numeric"
+            day: "numeric",
           })}
         </Box>
         <Button
@@ -852,22 +692,24 @@ export default function HabitTracker() {
           fontSize="sm"
           color={brand}
           fontWeight="700"
-          onClick={() => setWeekOffset((value) => value + 1)}>
-          
+          onClick={function () {
+            setWeekOffset(weekOffset + 1);
+          }}
+        >
           Next week
         </Button>
       </Flex>
 
       <Box
         background="white"
-        border={`1px solid ${brandLine}`}
+        border={"1px solid " + brandLine}
         borderRadius="10px"
-        overflowX="auto">
-        
+        overflowX="auto"
+      >
         <Table.Root
           width="100%"
-          style={{ borderCollapse: "collapse", minWidth: "980px" }}>
-          
+          style={{ borderCollapse: "collapse", minWidth: "980px" }}
+        >
           <Table.Header background={brandSoft}>
             <Table.Row>
               <Table.ColumnHeader style={headerCell}>Habit</Table.ColumnHeader>
@@ -878,94 +720,200 @@ export default function HabitTracker() {
               <Table.ColumnHeader style={headerCell}>
                 Identity
               </Table.ColumnHeader>
-              {days.map((day) => {
+              {days.map(function (day) {
                 const key = dateKey(day);
                 return (
                   <Table.ColumnHeader
                     key={key}
-                    style={{
-                      ...headerCell,
+                    style={Object.assign({}, headerCell, {
                       textAlign: "center",
-                      background: todayHeaderBackground(key, today)
-                    }}>
-                    
+                      background: key === today ? "#fed7aa" : undefined,
+                    })}
+                  >
                     {day.toLocaleDateString(undefined, { weekday: "short" })}
                     <Box
                       fontWeight="500"
                       textTransform="none"
-                      letterSpacing="0">
-                      
+                      letterSpacing="0"
+                    >
                       {day.getDate()}
                     </Box>
-                  </Table.ColumnHeader>);
-
+                  </Table.ColumnHeader>
+                );
               })}
               <Table.ColumnHeader
-                style={{ ...headerCell, textAlign: "center" }}>
-                
+                style={Object.assign({}, headerCell, { textAlign: "center" })}
+              >
                 Streak
               </Table.ColumnHeader>
               <Table.ColumnHeader
-                style={{ ...headerCell, textAlign: "center" }}>
-                
+                style={Object.assign({}, headerCell, { textAlign: "center" })}
+              >
                 Pts
               </Table.ColumnHeader>
-              <Table.ColumnHeader style={{ ...headerCell, width: "40px" }} />
+              <Table.ColumnHeader
+                style={Object.assign({}, headerCell, { width: "40px" })}
+              />
             </Table.Row>
           </Table.Header>
-          <Table.Body>{renderHabitRows()}</Table.Body>
+          <Table.Body>
+            {habits.length === 0 ? (
+              <Table.Row>
+                <Table.Cell
+                  colSpan={13}
+                  style={Object.assign({}, bodyCell, {
+                    textAlign: "center",
+                    color: "#9ca3af",
+                  })}
+                >
+                  {loading
+                    ? "Loading habits..."
+                    : "Add a small habit you can finish in two minutes."}
+                </Table.Cell>
+              </Table.Row>
+            ) : (
+              habits.map(function (habit) {
+                const streak = streakCount(habit.checks);
+                const warn = needsComeback(habit.checks);
+                return (
+                  <Table.Row key={habit.id}>
+                    <Table.Cell style={bodyCell}>
+                      <Box fontWeight="700" color="#1f2937">
+                        {habit.name}
+                      </Box>
+                      {warn && (
+                        <Box
+                          fontSize="11px"
+                          color={brand}
+                          marginTop="0.2rem"
+                        >
+                          Never miss twice. Do the 2-minute version.
+                        </Box>
+                      )}
+                    </Table.Cell>
+                    <Table.Cell
+                      style={Object.assign({}, bodyCell, {
+                        color: "#4b5563",
+                      })}
+                    >
+                      {habit.cue === "" ? "-" : habit.cue}
+                    </Table.Cell>
+                    <Table.Cell
+                      style={Object.assign({}, bodyCell, {
+                        color: "#4b5563",
+                      })}
+                    >
+                      {habit.twoMinute === "" ? "-" : habit.twoMinute}
+                    </Table.Cell>
+                    <Table.Cell
+                      style={Object.assign({}, bodyCell, {
+                        color: "#4b5563",
+                      })}
+                    >
+                      {habit.identity === ""
+                        ? "-"
+                        : "I am someone who " + habit.identity}
+                    </Table.Cell>
+
+                    {days.map(function (day) {
+                      const key = dateKey(day);
+                      const done = habit.checks[key] === true;
+                      const missed = done === false && key < today;
+                      let border = brandLine;
+                      let background = "white";
+                      let text = "";
+                      if (done) {
+                        border = "#16a34a";
+                        background = "#16a34a";
+                        text = "\u2713";
+                      } else if (missed) {
+                        border = "#dc2626";
+                        background = "#dc2626";
+                        text = "x";
+                      }
+
+                      return (
+                        <Table.Cell
+                          key={key}
+                          style={Object.assign({}, bodyCell, {
+                            textAlign: "center",
+                            background:
+                              key === today ? "#fff7ed" : undefined,
+                          })}
+                        >
+                          <Button
+                            variant="plain"
+                            width="28px"
+                            height="28px"
+                            minWidth="28px"
+                            padding="0"
+                            borderRadius="999px"
+                            border={"1.5px solid " + border}
+                            background={background}
+                            color="white"
+                            fontWeight="700"
+                            fontSize="14px"
+                            lineHeight="1"
+                            display="inline-flex"
+                            alignItems="center"
+                            justifyContent="center"
+                            aria-label={habit.name + " on " + key}
+                            aria-pressed={done}
+                            onClick={function () {
+                              toggleDay(habit.id, key);
+                            }}
+                          >
+                            {text}
+                          </Button>
+                        </Table.Cell>
+                      );
+                    })}
+
+                    <Table.Cell
+                      style={Object.assign({}, bodyCell, {
+                        textAlign: "center",
+                        fontWeight: 700,
+                        color: brand,
+                      })}
+                    >
+                      {streak}
+                    </Table.Cell>
+                    <Table.Cell
+                      style={Object.assign({}, bodyCell, {
+                        textAlign: "center",
+                        fontWeight: 700,
+                      })}
+                    >
+                      {habitPoints(habit)}
+                    </Table.Cell>
+                    <Table.Cell
+                      style={Object.assign({}, bodyCell, {
+                        textAlign: "center",
+                      })}
+                    >
+                      <Button
+                        variant="plain"
+                        minWidth="auto"
+                        height="auto"
+                        padding="0"
+                        fontSize="lg"
+                        lineHeight="1"
+                        color="#9ca3af"
+                        aria-label="Delete habit"
+                        onClick={function () {
+                          deleteHabit(habit.id);
+                        }}
+                      >
+                        x
+                      </Button>
+                    </Table.Cell>
+                  </Table.Row>
+                );
+              })
+            )}
+          </Table.Body>
         </Table.Root>
       </Box>
-    </Box>);
-
-}
-
-function ScoreCard({ label, value, hint }) {
-  return (
-    <Box
-      flex="1"
-      minWidth="140px"
-      background="white"
-      border={`1px solid ${brandLine}`}
-      borderRadius="10px"
-      padding="0.75rem 0.85rem">
-      
-      <Box
-        fontSize="11px"
-        fontWeight="700"
-        letterSpacing="0.04em"
-        textTransform="uppercase"
-        color="#6b7280">
-        
-        {label}
-      </Box>
-      <Box fontSize="xl" fontWeight="800" color={brand} lineHeight="1.2">
-        {value}
-      </Box>
-      <Box fontSize="12px" color="#6b7280">
-        {hint}
-      </Box>
-    </Box>);
-
-}
-
-function Field({ label, value, placeholder, onChange, onEnter }) {
-  return (
-    <Box flex="1" minWidth="160px">
-      <Box fontSize="11px" color="#6b7280" marginBottom="0.2rem">
-        {label}
-      </Box>
-      <Input
-        style={fieldStyle}
-        value={value}
-        placeholder={placeholder}
-        onChange={(event) => onChange(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            onEnter();
-          }
-        }} />
-      
-    </Box>);
-
+    </Box>
+  );
 }

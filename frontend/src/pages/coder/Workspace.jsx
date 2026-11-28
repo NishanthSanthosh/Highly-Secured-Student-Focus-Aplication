@@ -4,257 +4,30 @@ import {
   FiArrowLeft,
   FiPlay,
   FiRotateCcw,
-  FiCheckCircle } from
-"react-icons/fi";
+  FiCheckCircle,
+} from "react-icons/fi";
 import { theme } from "@/theme";
 import CodeEditor from "./CodeEditor";
 import Tutor from "./Tutor";
 import { formatValue, runTests } from "./runner";
-import { DifficultyChip, TagList, dark } from "./ui";
+import { dark } from "./ui";
 
 const monoFont = "Consolas, 'Courier New', monospace";
-
-function paramNames(problem) {
-  const match = problem.starterCode.match(/function\s+\w+\s*\(([^)]*)\)/);
-  if (match === null) {
-    return [];
-  }
-  return match[1].
-  split(",").
-  map((name) => name.trim()).
-  filter((name) => name !== "");
-}
-
-function inputLines(problem, args) {
-  const names = paramNames(problem);
-  return args.map((value, index) => {
-    const name = names[index] === undefined ? `arg${index + 1}` : names[index];
-    return `${name} = ${formatValue(value)}`;
-  });
-}
-
-function OutputBlock({ label, children, color }) {
-  return (
-    <Box marginBottom="0.7rem">
-      <Box fontSize="11px" fontWeight="700" letterSpacing="0.06em" color={dark.muted} marginBottom="0.2rem">
-        {label}
-      </Box>
-      <Box
-        as="pre"
-        background={dark.panel}
-        border={"1px solid " + dark.line}
-        borderRadius="8px"
-        padding="0.5rem 0.75rem"
-        fontFamily={monoFont}
-        fontSize="13px"
-        color={color === undefined ? dark.text : color}
-        whiteSpace="pre-wrap"
-        wordBreak="break-word"
-        margin="0">
-        
-        {children}
-      </Box>
-    </Box>);
-
-}
-
-function CaseDetails({ problem, item, showOutput }) {
-  return (
-    <Box>
-      <OutputBlock label="INPUT">
-        {inputLines(problem, item.input).join("\n")}
-      </OutputBlock>
-      {showOutput && item.message !== "" ?
-      <OutputBlock label="ERROR" color={dark.bad}>
-          {item.message}
-        </OutputBlock> :
-      null}
-      {showOutput && item.output !== "" ?
-      <OutputBlock
-        label="YOUR ANSWER"
-        color={item.status === "passed" ? dark.good : dark.bad}>
-        
-          {item.output}
-        </OutputBlock> :
-      null}
-      <OutputBlock label="EXPECTED">{formatValue(item.expected)}</OutputBlock>
-      {showOutput && item.logs.length > 0 ?
-      <OutputBlock label="YOUR PRINTS">{item.logs.join("\n")}</OutputBlock> :
-      null}
-    </Box>);
-
-}
-
-function CaseTabs({ problem, cases, selected, onSelect, showOutput }) {
-  const item = cases[Math.min(selected, cases.length - 1)];
-  return (
-    <Box>
-      <Flex gap="0.4rem" wrap="wrap" marginBottom="0.8rem">
-        {cases.map((entry, index) => {
-          const active = index === selected;
-          let dot = dark.line;
-          if (entry.status === "passed") {
-            dot = dark.good;
-          } else if (entry.status !== "skipped") {
-            dot = dark.bad;
-          }
-          return (
-            <Button
-              key={entry.index}
-              variant="plain"
-              height="auto"
-              minWidth="auto"
-              padding="0.2rem 0.75rem"
-              borderRadius="999px"
-              fontSize="12px"
-              fontWeight="600"
-              gap="0.4rem"
-              border={"1px solid " + (active ? dark.muted : dark.line)}
-              background={active ? dark.panel : "transparent"}
-              color={dark.text}
-              onClick={() => onSelect(index)}>
-              
-              <Box width="8px" height="8px" borderRadius="50%" background={dot} />
-              Sample {index + 1}
-            </Button>);
-
-        })}
-      </Flex>
-      <CaseDetails problem={problem} item={item} showOutput={showOutput} />
-    </Box>);
-
-}
-
-function Output({ problem, running, result, mode, selected, onSelect }) {
-  if (running) {
-    return <Box color={dark.muted} fontSize="14px">Running...</Box>;
-  }
-
-  if (result === null) {
-    const preview = problem.tests.slice(0, problem.sampleCount).map((test, index) => ({
-      index,
-      status: "skipped",
-      input: test.args,
-      expected: test.expected,
-      output: "",
-      logs: [],
-      message: ""
-    }));
-    return (
-      <Box>
-        <Box fontSize="13px" color={dark.muted} marginBottom="0.8rem">
-          Press <b>Run samples</b> to try your code on these. <b>Check all</b>{" "}
-          also tries hidden cases.
-        </Box>
-        <CaseTabs
-          problem={problem}
-          cases={preview}
-          selected={selected}
-          onSelect={onSelect}
-          showOutput={false} />
-        
-      </Box>);
-
-  }
-
-  const good = result.status === "Accepted";
-  let detail = null;
-  if (result.status === "Compile Error") {
-    detail = <OutputBlock label="PROBLEM" color={dark.bad}>{result.message}</OutputBlock>;
-  } else if (mode === "run") {
-    detail =
-    <CaseTabs
-      problem={problem}
-      cases={result.cases}
-      selected={selected}
-      onSelect={onSelect}
-      showOutput={true} />;
-
-  } else if (result.failedCase !== null) {
-    detail = <CaseDetails problem={problem} item={result.failedCase} showOutput={true} />;
-  }
-
-  return (
-    <Box>
-      <Flex
-        align="center"
-        gap="0.9rem"
-        wrap="wrap"
-        marginBottom="0.9rem"
-        padding="0.6rem 0.9rem"
-        borderRadius="10px"
-        background={good ? "rgba(74, 222, 128, 0.12)" : "rgba(248, 113, 113, 0.12)"}>
-        
-        <Box fontSize="16px" fontWeight="800" color={good ? dark.good : dark.bad}>
-          {result.status}
-        </Box>
-        {result.status === "Compile Error" ? null :
-        <Box fontSize="13px" color={dark.muted}>
-            {result.passed} of {result.total} passed Â· {Math.round(result.ms)} ms
-          </Box>
-        }
-      </Flex>
-      {detail}
-    </Box>);
-
-}
-
-function runSummary(problem, result) {
-  if (result === null) {
-    return undefined;
-  }
-  let detail = "";
-  if (result.status === "Compile Error") {
-    detail = result.message;
-  } else if (result.failedCase !== null && result.failedCase !== undefined) {
-    const item = result.failedCase;
-    detail = [
-    inputLines(problem, item.input).join(", "),
-    "expected: " + formatValue(item.expected),
-    item.message !== "" ? "error: " + item.message : "got: " + item.output].
-    join("\n");
-  }
-  return {
-    status: result.status,
-    passed: result.passed === undefined ? 0 : result.passed,
-    total: result.total === undefined ? 0 : result.total,
-    detail
-  };
-}
-
-function ToolbarButton({ children, onClick, disabled, title, solid }) {
-  return (
-    <Button
-      variant="plain"
-      height="auto"
-      minWidth="auto"
-      padding="0.4rem 0.95rem"
-      borderRadius="999px"
-      fontSize="13px"
-      fontWeight="700"
-      gap="0.4rem"
-      border={"1px solid " + (solid ? theme.brand : dark.muted)}
-      background={solid ? theme.brand : "transparent"}
-      color={solid ? "white" : dark.text}
-      _hover={{ background: solid ? theme.brandHover : dark.panel }}
-      disabled={disabled}
-      title={title}
-      onClick={onClick}>
-      
-      {children}
-    </Button>);
-
-}
+const difficultyStyles = {
+  Easy: { bg: "#dcfce7", text: "#15803d" },
+  Medium: { bg: "#fef3c7", text: "#b45309" },
+  Hard: { bg: "#fee2e2", text: "#b91c1c" },
+};
 
 export default function Workspace({
   problem,
   savedCode,
   onCodeChange,
   onSolved,
-  onBack
+  onBack,
 }) {
   const [code, setCode] = useState(
-    savedCode === undefined ? problem.starterCode : savedCode
+    savedCode === undefined ? problem.starterCode : savedCode,
   );
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState(null);
@@ -262,8 +35,12 @@ export default function Workspace({
   const [selected, setSelected] = useState(0);
 
   useEffect(() => {
-    const timer = setTimeout(() => onCodeChange(problem.id, code), 400);
-    return () => clearTimeout(timer);
+    const timer = setTimeout(function () {
+      onCodeChange(problem.id, code);
+    }, 400);
+    return function () {
+      clearTimeout(timer);
+    };
   }, [code, problem.id, onCodeChange]);
 
   async function execute(nextMode) {
@@ -275,12 +52,12 @@ export default function Workspace({
     setSelected(0);
     const submitting = nextMode === "submit";
     const outcome = await runTests({
-      code,
-      problem,
-      tests: submitting ?
-      problem.tests :
-      problem.tests.slice(0, problem.sampleCount),
-      stopOnFail: submitting
+      code: code,
+      problem: problem,
+      tests: submitting
+        ? problem.tests
+        : problem.tests.slice(0, problem.sampleCount),
+      stopOnFail: submitting,
     });
     setResult(outcome);
     setRunning(false);
@@ -299,6 +76,88 @@ export default function Workspace({
     }
   }
 
+  function paramNames() {
+    const match = problem.starterCode.match(/function\s+\w+\s*\(([^)]*)\)/);
+    if (match === null) {
+      return [];
+    }
+    const parts = match[1].split(",");
+    const names = [];
+    for (let i = 0; i < parts.length; i++) {
+      const name = parts[i].trim();
+      if (name !== "") {
+        names.push(name);
+      }
+    }
+    return names;
+  }
+
+  function inputText(args) {
+    const names = paramNames();
+    const lines = [];
+    for (let i = 0; i < args.length; i++) {
+      const name = names[i] === undefined ? "arg" + (i + 1) : names[i];
+      lines.push(name + " = " + formatValue(args[i]));
+    }
+    return lines.join("\n");
+  }
+
+  function runSummary() {
+    if (result === null) {
+      return undefined;
+    }
+    let detail = "";
+    if (result.status === "Compile Error") {
+      detail = result.message;
+    } else if (result.failedCase !== null && result.failedCase !== undefined) {
+      const item = result.failedCase;
+      detail = [
+        inputText(item.input).split("\n").join(", "),
+        "expected: " + formatValue(item.expected),
+        item.message !== "" ? "error: " + item.message : "got: " + item.output,
+      ].join("\n");
+    }
+    return {
+      status: result.status,
+      passed: result.passed === undefined ? 0 : result.passed,
+      total: result.total === undefined ? 0 : result.total,
+      detail: detail,
+    };
+  }
+
+  const difficultyStyle =
+    difficultyStyles[problem.difficulty] || difficultyStyles.Easy;
+  const previewCases = [];
+  for (let i = 0; i < problem.sampleCount; i++) {
+    const test = problem.tests[i];
+    previewCases.push({
+      index: i,
+      status: "skipped",
+      input: test.args,
+      expected: test.expected,
+      output: "",
+      logs: [],
+      message: "",
+    });
+  }
+
+  const casesToShow =
+    result === null
+      ? previewCases
+      : mode === "run"
+        ? result.cases
+        : result.failedCase !== null
+          ? [result.failedCase]
+          : [];
+  const showOutput = result !== null;
+  const activeIndex =
+    casesToShow.length === 0
+      ? 0
+      : Math.min(selected, casesToShow.length - 1);
+  const activeCase =
+    casesToShow.length === 0 ? null : casesToShow[activeIndex];
+  const good = result !== null && result.status === "Accepted";
+
   return (
     <Box maxWidth="1500px">
       <Button
@@ -311,46 +170,80 @@ export default function Workspace({
         fontWeight="600"
         color={theme.brand}
         gap="0.35rem"
-        onClick={onBack}>
-        
+        onClick={onBack}
+      >
         <FiArrowLeft /> All problems
       </Button>
 
       <Flex align="center" gap="0.6rem" wrap="wrap" marginBottom="1rem">
-        <Box fontSize="24px" fontWeight="800" color={theme.text} marginRight="0.4rem">
+        <Box
+          fontSize="24px"
+          fontWeight="800"
+          color={theme.text}
+          marginRight="0.4rem"
+        >
           {problem.title}
         </Box>
-        <DifficultyChip difficulty={problem.difficulty} />
-        <TagList tags={problem.tags} />
+        <Box
+          as="span"
+          display="inline-block"
+          padding="0.1rem 0.6rem"
+          borderRadius="999px"
+          fontSize="12px"
+          fontWeight="700"
+          background={difficultyStyle.bg}
+          color={difficultyStyle.text}
+        >
+          {problem.difficulty}
+        </Box>
+        {(problem.tags || []).map(function (tag) {
+          return (
+            <Box
+              as="span"
+              key={tag}
+              padding="0.1rem 0.55rem"
+              borderRadius="999px"
+              fontSize="12px"
+              background={theme.panel}
+              border={"1px solid " + theme.line}
+              color={theme.muted}
+            >
+              {tag}
+            </Box>
+          );
+        })}
       </Flex>
 
       <Box
         display="grid"
-        gridTemplateColumns={{ base: "minmax(0, 1fr)", xl: "minmax(0, 1.6fr) minmax(340px, 1fr)" }}
+        gridTemplateColumns={{
+          base: "minmax(0, 1fr)",
+          xl: "minmax(0, 1.6fr) minmax(340px, 1fr)",
+        }}
         gap="1rem"
-        alignItems="stretch">
-        
-      <Box
+        alignItems="stretch"
+      >
+        <Box
           minWidth="0"
           background={dark.bg}
           borderRadius="16px"
           overflow="hidden"
-          border={"1px solid " + dark.line}>
-          
-        <Flex
+          border={"1px solid " + dark.line}
+        >
+          <Flex
             align="center"
             justify="space-between"
             wrap="wrap"
             gap="0.5rem"
             padding="0.6rem 0.9rem"
             background={dark.panel}
-            borderBottom={"1px solid " + dark.line}>
-            
-          <Flex align="center" gap="0.8rem">
-            <Box fontSize="13px" fontWeight="700" color={dark.text}>
-              JavaScript
-            </Box>
-            <Button
+            borderBottom={"1px solid " + dark.line}
+          >
+            <Flex align="center" gap="0.8rem">
+              <Box fontSize="13px" fontWeight="700" color={dark.text}>
+                JavaScript
+              </Box>
+              <Button
                 variant="plain"
                 height="auto"
                 minWidth="auto"
@@ -358,64 +251,358 @@ export default function Workspace({
                 fontSize="12px"
                 color={dark.muted}
                 gap="0.3rem"
-                onClick={reset}>
-                
-              <FiRotateCcw /> Start over
-            </Button>
-          </Flex>
-          <Flex gap="0.5rem">
-            <ToolbarButton
+                onClick={reset}
+              >
+                <FiRotateCcw /> Start over
+              </Button>
+            </Flex>
+            <Flex gap="0.5rem">
+              <Button
+                variant="plain"
+                height="auto"
+                minWidth="auto"
+                padding="0.4rem 0.95rem"
+                borderRadius="999px"
+                fontSize="13px"
+                fontWeight="700"
+                gap="0.4rem"
+                border={"1px solid " + dark.muted}
+                background="transparent"
+                color={dark.text}
+                _hover={{ background: dark.panel }}
                 disabled={running}
                 title="Ctrl/Cmd + Enter"
-                onClick={() => execute("run")}>
-                
-              <FiPlay /> Run samples
-            </ToolbarButton>
-            <ToolbarButton
-                solid
+                onClick={function () {
+                  execute("run");
+                }}
+              >
+                <FiPlay /> Run samples
+              </Button>
+              <Button
+                variant="plain"
+                height="auto"
+                minWidth="auto"
+                padding="0.4rem 0.95rem"
+                borderRadius="999px"
+                fontSize="13px"
+                fontWeight="700"
+                gap="0.4rem"
+                border={"1px solid " + theme.brand}
+                background={theme.brand}
+                color="white"
+                _hover={{ background: theme.brandHover }}
                 disabled={running}
                 title="Ctrl/Cmd + Shift + Enter"
-                onClick={() => execute("submit")}>
-                
-              <FiCheckCircle /> Check all
-            </ToolbarButton>
+                onClick={function () {
+                  execute("submit");
+                }}
+              >
+                <FiCheckCircle /> Check all
+              </Button>
+            </Flex>
           </Flex>
-        </Flex>
 
-        <CodeEditor
+          <CodeEditor
             value={code}
             onChange={setCode}
-            onRun={() => execute("run")}
-            onSubmit={() => execute("submit")}
-            height="340px" />
-          
+            onRun={function () {
+              execute("run");
+            }}
+            onSubmit={function () {
+              execute("submit");
+            }}
+            height="340px"
+          />
 
-        <Box
+          <Box
             padding="1rem 1.1rem 0.5rem"
             minHeight="150px"
-            borderTop={"1px solid " + dark.line}>
-            
-          <Output
-              problem={problem}
-              running={running}
-              result={result}
-              mode={mode}
-              selected={selected}
-              onSelect={setSelected} />
-            
-        </Box>
-      </Box>
+            borderTop={"1px solid " + dark.line}
+          >
+            {running && (
+              <Box color={dark.muted} fontSize="14px">
+                Running...
+              </Box>
+            )}
 
-      {}
-      <Box position="relative" minHeight="560px">
-        <Box position="absolute" top="0" right="0" bottom="0" left="0">
-          <Tutor
+            {running === false && result === null && (
+              <Box>
+                <Box fontSize="13px" color={dark.muted} marginBottom="0.8rem">
+                  Press <b>Run samples</b> to try your code on these.{" "}
+                  <b>Check all</b> also tries hidden cases.
+                </Box>
+              </Box>
+            )}
+
+            {running === false && result !== null && (
+              <Flex
+                align="center"
+                gap="0.9rem"
+                wrap="wrap"
+                marginBottom="0.9rem"
+                padding="0.6rem 0.9rem"
+                borderRadius="10px"
+                background={
+                  good
+                    ? "rgba(74, 222, 128, 0.12)"
+                    : "rgba(248, 113, 113, 0.12)"
+                }
+              >
+                <Box
+                  fontSize="16px"
+                  fontWeight="800"
+                  color={good ? dark.good : dark.bad}
+                >
+                  {result.status}
+                </Box>
+                {result.status !== "Compile Error" && (
+                  <Box fontSize="13px" color={dark.muted}>
+                    {result.passed} of {result.total} passed ·{" "}
+                    {Math.round(result.ms)} ms
+                  </Box>
+                )}
+              </Flex>
+            )}
+
+            {running === false &&
+              result !== null &&
+              result.status === "Compile Error" && (
+                <Box marginBottom="0.7rem">
+                  <Box
+                    fontSize="11px"
+                    fontWeight="700"
+                    letterSpacing="0.06em"
+                    color={dark.muted}
+                    marginBottom="0.2rem"
+                  >
+                    PROBLEM
+                  </Box>
+                  <Box
+                    as="pre"
+                    background={dark.panel}
+                    border={"1px solid " + dark.line}
+                    borderRadius="8px"
+                    padding="0.5rem 0.75rem"
+                    fontFamily={monoFont}
+                    fontSize="13px"
+                    color={dark.bad}
+                    whiteSpace="pre-wrap"
+                    wordBreak="break-word"
+                    margin="0"
+                  >
+                    {result.message}
+                  </Box>
+                </Box>
+              )}
+
+            {running === false &&
+              (result === null ||
+                (result.status !== "Compile Error" &&
+                  (mode === "run" || result.failedCase !== null))) &&
+              activeCase !== null && (
+                <Box>
+                  <Flex gap="0.4rem" wrap="wrap" marginBottom="0.8rem">
+                    {casesToShow.map(function (entry, index) {
+                      const active = index === activeIndex;
+                      let dot = dark.line;
+                      if (entry.status === "passed") {
+                        dot = dark.good;
+                      } else if (entry.status !== "skipped") {
+                        dot = dark.bad;
+                      }
+                      return (
+                        <Button
+                          key={entry.index}
+                          variant="plain"
+                          height="auto"
+                          minWidth="auto"
+                          padding="0.2rem 0.75rem"
+                          borderRadius="999px"
+                          fontSize="12px"
+                          fontWeight="600"
+                          gap="0.4rem"
+                          border={
+                            "1px solid " +
+                            (active ? dark.muted : dark.line)
+                          }
+                          background={active ? dark.panel : "transparent"}
+                          color={dark.text}
+                          onClick={function () {
+                            setSelected(index);
+                          }}
+                        >
+                          <Box
+                            width="8px"
+                            height="8px"
+                            borderRadius="50%"
+                            background={dot}
+                          />
+                          Sample {index + 1}
+                        </Button>
+                      );
+                    })}
+                  </Flex>
+
+                  <Box marginBottom="0.7rem">
+                    <Box
+                      fontSize="11px"
+                      fontWeight="700"
+                      letterSpacing="0.06em"
+                      color={dark.muted}
+                      marginBottom="0.2rem"
+                    >
+                      INPUT
+                    </Box>
+                    <Box
+                      as="pre"
+                      background={dark.panel}
+                      border={"1px solid " + dark.line}
+                      borderRadius="8px"
+                      padding="0.5rem 0.75rem"
+                      fontFamily={monoFont}
+                      fontSize="13px"
+                      color={dark.text}
+                      whiteSpace="pre-wrap"
+                      wordBreak="break-word"
+                      margin="0"
+                    >
+                      {inputText(activeCase.input)}
+                    </Box>
+                  </Box>
+
+                  {showOutput && activeCase.message !== "" && (
+                    <Box marginBottom="0.7rem">
+                      <Box
+                        fontSize="11px"
+                        fontWeight="700"
+                        letterSpacing="0.06em"
+                        color={dark.muted}
+                        marginBottom="0.2rem"
+                      >
+                        ERROR
+                      </Box>
+                      <Box
+                        as="pre"
+                        background={dark.panel}
+                        border={"1px solid " + dark.line}
+                        borderRadius="8px"
+                        padding="0.5rem 0.75rem"
+                        fontFamily={monoFont}
+                        fontSize="13px"
+                        color={dark.bad}
+                        whiteSpace="pre-wrap"
+                        wordBreak="break-word"
+                        margin="0"
+                      >
+                        {activeCase.message}
+                      </Box>
+                    </Box>
+                  )}
+
+                  {showOutput && activeCase.output !== "" && (
+                    <Box marginBottom="0.7rem">
+                      <Box
+                        fontSize="11px"
+                        fontWeight="700"
+                        letterSpacing="0.06em"
+                        color={dark.muted}
+                        marginBottom="0.2rem"
+                      >
+                        YOUR ANSWER
+                      </Box>
+                      <Box
+                        as="pre"
+                        background={dark.panel}
+                        border={"1px solid " + dark.line}
+                        borderRadius="8px"
+                        padding="0.5rem 0.75rem"
+                        fontFamily={monoFont}
+                        fontSize="13px"
+                        color={
+                          activeCase.status === "passed"
+                            ? dark.good
+                            : dark.bad
+                        }
+                        whiteSpace="pre-wrap"
+                        wordBreak="break-word"
+                        margin="0"
+                      >
+                        {activeCase.output}
+                      </Box>
+                    </Box>
+                  )}
+
+                  <Box marginBottom="0.7rem">
+                    <Box
+                      fontSize="11px"
+                      fontWeight="700"
+                      letterSpacing="0.06em"
+                      color={dark.muted}
+                      marginBottom="0.2rem"
+                    >
+                      EXPECTED
+                    </Box>
+                    <Box
+                      as="pre"
+                      background={dark.panel}
+                      border={"1px solid " + dark.line}
+                      borderRadius="8px"
+                      padding="0.5rem 0.75rem"
+                      fontFamily={monoFont}
+                      fontSize="13px"
+                      color={dark.text}
+                      whiteSpace="pre-wrap"
+                      wordBreak="break-word"
+                      margin="0"
+                    >
+                      {formatValue(activeCase.expected)}
+                    </Box>
+                  </Box>
+
+                  {showOutput && activeCase.logs.length > 0 && (
+                    <Box marginBottom="0.7rem">
+                      <Box
+                        fontSize="11px"
+                        fontWeight="700"
+                        letterSpacing="0.06em"
+                        color={dark.muted}
+                        marginBottom="0.2rem"
+                      >
+                        YOUR PRINTS
+                      </Box>
+                      <Box
+                        as="pre"
+                        background={dark.panel}
+                        border={"1px solid " + dark.line}
+                        borderRadius="8px"
+                        padding="0.5rem 0.75rem"
+                        fontFamily={monoFont}
+                        fontSize="13px"
+                        color={dark.text}
+                        whiteSpace="pre-wrap"
+                        wordBreak="break-word"
+                        margin="0"
+                      >
+                        {activeCase.logs.join("\n")}
+                      </Box>
+                    </Box>
+                  )}
+                </Box>
+              )}
+          </Box>
+        </Box>
+
+        <Box position="relative" minHeight="560px">
+          <Box position="absolute" top="0" right="0" bottom="0" left="0">
+            <Tutor
               problemId={problem.id}
-              getContext={() => ({ code, lastRun: runSummary(problem, result) })} />
-            
+              getContext={function () {
+                return { code: code, lastRun: runSummary() };
+              }}
+            />
+          </Box>
         </Box>
       </Box>
-      </Box>
-    </Box>);
-
+    </Box>
+  );
 }

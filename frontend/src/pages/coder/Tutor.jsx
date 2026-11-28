@@ -7,125 +7,18 @@ import { peekCache, putCache } from "@/api/cache";
 import { usernameFromUser } from "@/auth/cognito";
 import { theme } from "@/theme";
 
-const monoFont = "Consolas, 'Courier New', monospace";
 const MAX_MESSAGE = 2000;
-
 const QUICK_PROMPTS = [
-"Explain this problem to me",
-"Give examples",
-"Give me a hint",
-"What is wrong with my code?"];
-
-function nowSeconds() {
-  return Math.floor(Date.now() / 1000);
-}
-
-function apiGetChat(problemId) {
-  return apiRequest(
-    `/tutor/${encodeURIComponent(problemId)}`,
-    {},
-    "Could not load your chat"
-  );
-}
-
-function apiAsk(problemId, body) {
-  return apiRequest(
-    `/tutor/${encodeURIComponent(problemId)}`,
-    { method: "POST", body: JSON.stringify(body) },
-    "The tutor could not answer"
-  );
-}
-
-function apiClearChat(problemId) {
-  return apiRequest(
-    `/tutor/${encodeURIComponent(problemId)}`,
-    { method: "DELETE" },
-    "Could not start a new chat"
-  );
-}
-
-function inlineParts(line) {
-  return line.split("`").map((part, index) => {
-    if (index % 2 === 0) {
-      return part;
-    }
-    return (
-      <Box
-        as="code"
-        key={index}
-        background={theme.brandSoft}
-        color={theme.brandHover}
-        padding="0.05rem 0.35rem"
-        borderRadius="4px"
-        fontSize="0.9em"
-        fontFamily={monoFont}>
-        
-        {part}
-      </Box>);
-
-  });
-}
-
-function MessageText({ text }) {
-  const pieces = text.split("```");
-  return pieces.map((piece, index) => {
-    if (index % 2 === 1) {
-
-      const code = piece.replace(/^[a-zA-Z]*\n/, "").replace(/\n$/, "");
-      return (
-        <Box
-          as="pre"
-          key={index}
-          color={theme.text}
-          background={theme.panel}
-          border={"1px solid " + theme.line}
-          borderRadius="8px"
-          padding="0.5rem 0.75rem"
-          margin="0.4rem 0"
-          fontFamily={monoFont}
-          fontSize="13px"
-          whiteSpace="pre-wrap"
-          wordBreak="break-word">
-          
-          {code}
-        </Box>);
-
-    }
-    return piece.
-    split(/\n\s*\n/).
-    filter((paragraph) => paragraph.trim() !== "").
-    map((paragraph, number) =>
-    <Box key={`${index}-${number}`} margin="0 0 0.45rem" whiteSpace="pre-wrap">
-          {inlineParts(paragraph.trim())}
-        </Box>
-    );
-  });
-}
-
-function Bubble({ message }) {
-  const mine = message.role === "user";
-  return (
-    <Flex justify={mine ? "flex-end" : "flex-start"} marginBottom="0.6rem">
-      <Box
-        maxWidth="92%"
-        padding="0.55rem 0.8rem"
-        borderRadius="12px"
-        fontSize="14px"
-        lineHeight="1.6"
-        background={mine ? theme.brandSoft : theme.panel}
-        border={"1px solid " + theme.line}
-        color={theme.text}
-        wordBreak="break-word">
-        
-        <MessageText text={message.text} />
-      </Box>
-    </Flex>);
-
-}
+  "Explain this problem to me",
+  "Give examples",
+  "Give me a hint",
+  "What is wrong with my code?",
+];
 
 export default function Tutor({ problemId, getContext }) {
   const auth = useAuth();
-  const cacheKey = `tutor:${usernameFromUser(auth.user)}:${problemId}`;
+  const cacheKey =
+    "tutor:" + usernameFromUser(auth.user) + ":" + problemId;
   const cached = peekCache(cacheKey);
   const [messages, setMessages] = useState(
     cached === undefined ? [] : cached,
@@ -137,25 +30,32 @@ export default function Tutor({ problemId, getContext }) {
 
   useEffect(() => {
     let cancelled = false;
-    apiGetChat(problemId)
-      .then(function (data) {
+
+    async function load() {
+      try {
+        const data = await apiRequest(
+          "/tutor/" + encodeURIComponent(problemId),
+          {},
+          "Could not load your chat",
+        );
         if (cancelled) {
           return;
         }
         const saved = Array.isArray(data.messages) ? data.messages : [];
         setMessages(saved);
         putCache(cacheKey, saved);
-      })
-      .catch(function (err) {
+      } catch (err) {
         if (cancelled === false) {
           setErrorText(errorMessage(err, "Could not load your chat"));
         }
-      })
-      .finally(function () {
+      } finally {
         if (cancelled === false) {
           setLoading(false);
         }
-      });
+      }
+    }
+
+    load();
     return function () {
       cancelled = true;
     };
@@ -183,15 +83,25 @@ export default function Tutor({ problemId, getContext }) {
     setSending(true);
     setErrorText("");
     setInput("");
-    const asked = { role: "user", text: message, at: nowSeconds() };
+    const asked = {
+      role: "user",
+      text: message,
+      at: Math.floor(Date.now() / 1000),
+    };
     const withAsked = messages.concat([asked]);
     setMessages(withAsked);
 
     try {
       const context = getContext();
-      const data = await apiAsk(
-        problemId,
-        Object.assign({ message: message }, context),
+      const data = await apiRequest(
+        "/tutor/" + encodeURIComponent(problemId),
+        {
+          method: "POST",
+          body: JSON.stringify(
+            Object.assign({ message: message }, context),
+          ),
+        },
+        "The tutor could not answer",
       );
       const next = withAsked.concat([data.reply]);
       setMessages(next);
@@ -215,7 +125,11 @@ export default function Tutor({ problemId, getContext }) {
     setSending(true);
     setErrorText("");
     try {
-      await apiClearChat(problemId);
+      await apiRequest(
+        "/tutor/" + encodeURIComponent(problemId),
+        { method: "DELETE" },
+        "Could not start a new chat",
+      );
       setMessages([]);
       putCache(cacheKey, []);
     } catch (err) {
@@ -232,16 +146,16 @@ export default function Tutor({ problemId, getContext }) {
       background={theme.card}
       borderRadius="16px"
       overflow="hidden"
-      border={"1px solid " + theme.line}>
-      
+      border={"1px solid " + theme.line}
+    >
       <Flex
         align="center"
         justify="space-between"
         gap="0.5rem"
         padding="0.6rem 0.9rem"
         background={theme.panel}
-        borderBottom={"1px solid " + theme.line}>
-        
+        borderBottom={"1px solid " + theme.line}
+      >
         <Flex align="baseline" gap="0.5rem" wrap="wrap">
           <Box fontSize="13px" fontWeight="700" color={theme.text}>
             Ask the tutor
@@ -250,20 +164,20 @@ export default function Tutor({ problemId, getContext }) {
             hints and explanations
           </Box>
         </Flex>
-        {messages.length > 0 ?
-        <Button
-          variant="plain"
-          height="auto"
-          minWidth="auto"
-          padding="0"
-          fontSize="12px"
-          color={theme.muted}
-          gap="0.3rem"
-          onClick={startNewChat}>
-          
+        {messages.length > 0 && (
+          <Button
+            variant="plain"
+            height="auto"
+            minWidth="auto"
+            padding="0"
+            fontSize="12px"
+            color={theme.muted}
+            gap="0.3rem"
+            onClick={startNewChat}
+          >
             <FiTrash2 /> New chat
-          </Button> :
-        null}
+          </Button>
+        )}
       </Flex>
 
       <Box
@@ -273,59 +187,89 @@ export default function Tutor({ problemId, getContext }) {
         overflowY="auto"
         padding="0.9rem 1rem 0.4rem"
       >
-        {loading ?
-        <Box color={theme.muted} fontSize="13px">
+        {loading && (
+          <Box color={theme.muted} fontSize="13px">
             Loading your chat...
-          </Box> :
-        null}
-        {messages.map((message, index) =>
-        <Bubble key={`${message.at}-${index}`} message={message} />
+          </Box>
         )}
-        {sending ?
-        <Box color={theme.muted} fontSize="13px" marginBottom="0.6rem">
+
+        {messages.map(function (message, index) {
+          const mine = message.role === "user";
+          return (
+            <Flex
+              key={String(message.at) + "-" + index}
+              justify={mine ? "flex-end" : "flex-start"}
+              marginBottom="0.6rem"
+            >
+              <Box
+                maxWidth="92%"
+                padding="0.55rem 0.8rem"
+                borderRadius="12px"
+                fontSize="14px"
+                lineHeight="1.6"
+                background={mine ? theme.brandSoft : theme.panel}
+                border={"1px solid " + theme.line}
+                color={theme.text}
+                wordBreak="break-word"
+                whiteSpace="pre-wrap"
+              >
+                {message.text}
+              </Box>
+            </Flex>
+          );
+        })}
+
+        {sending && (
+          <Box color={theme.muted} fontSize="13px" marginBottom="0.6rem">
             Thinking...
-          </Box> :
-        null}
+          </Box>
+        )}
       </Box>
 
-      {errorText !== "" ?
-      <Box color={"#b42318"} fontSize="13px" padding="0 1rem 0.5rem">
+      {errorText !== "" && (
+        <Box color="#b42318" fontSize="13px" padding="0 1rem 0.5rem">
           {errorText}
-        </Box> :
-      null}
+        </Box>
+      )}
 
       <Flex gap="0.4rem" wrap="wrap" padding="0 1rem 0.6rem">
-        {QUICK_PROMPTS.map((prompt) =>
-        <Button
-          key={prompt}
-          variant="plain"
-          height="auto"
-          minWidth="auto"
-          padding="0.2rem 0.7rem"
-          borderRadius="999px"
-          fontSize="12px"
-          fontWeight="600"
-          border={"1px solid " + theme.line}
-          color={theme.text}
-          disabled={sending}
-          _hover={{ background: theme.brandSoft }}
-          onClick={() => send(prompt)}>
-          
-            {prompt}
-          </Button>
-        )}
+        {QUICK_PROMPTS.map(function (prompt) {
+          return (
+            <Button
+              key={prompt}
+              variant="plain"
+              height="auto"
+              minWidth="auto"
+              padding="0.2rem 0.7rem"
+              borderRadius="999px"
+              fontSize="12px"
+              fontWeight="600"
+              border={"1px solid " + theme.line}
+              color={theme.text}
+              disabled={sending}
+              _hover={{ background: theme.brandSoft }}
+              onClick={function () {
+                send(prompt);
+              }}
+            >
+              {prompt}
+            </Button>
+          );
+        })}
       </Flex>
 
       <Flex
         gap="0.5rem"
         align="flex-end"
         padding="0.6rem 1rem 0.9rem"
-        borderTop={"1px solid " + theme.line}>
-        
+        borderTop={"1px solid " + theme.line}
+      >
         <Textarea
           value={input}
-          onChange={(event) => setInput(event.target.value)}
-          onKeyDown={(event) => {
+          onChange={function (event) {
+            setInput(event.target.value);
+          }}
+          onKeyDown={function (event) {
             if (event.key === "Enter" && event.shiftKey === false) {
               event.preventDefault();
               send(input);
@@ -340,8 +284,8 @@ export default function Tutor({ problemId, getContext }) {
           background={theme.card}
           border={"1px solid " + theme.line}
           borderRadius="10px"
-          _placeholder={{ color: theme.muted }} />
-        
+          _placeholder={{ color: theme.muted }}
+        />
         <Button
           variant="plain"
           height="auto"
@@ -354,11 +298,13 @@ export default function Tutor({ problemId, getContext }) {
           background={theme.brand}
           color="white"
           disabled={sending || input.trim() === ""}
-          onClick={() => send(input)}>
-          
+          onClick={function () {
+            send(input);
+          }}
+        >
           <FiSend /> Send
         </Button>
       </Flex>
-    </Flex>);
-
+    </Flex>
+  );
 }
